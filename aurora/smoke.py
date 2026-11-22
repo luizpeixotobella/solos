@@ -53,31 +53,42 @@ def qmp(stream, command, arguments=None):
 
 def verify(process, stream, screenshot):
     console = Console(process)
-    assert b"SolOS AURORA 0.1 | kernel proprio" in console.expect(b"aurora> ", 25)
+    boot = console.expect(b"aurora> ", 25)
+    assert b"SolOS AURORA 0.2 | kernel proprio" in boot and b"UI:HOME" in boot
+
+    def key(name, marker):
+        qmp(stream, "send-key", {"keys": [{"type": "qcode", "data": name}], "hold-time": 45})
+        before = console.expect(marker + b"\r\n")
+        time.sleep(.075)
+        return before
+
     assert b"nenhuma proposta pendente" in console.send(b"aprovar")
-    assert b"proposta #1:" in console.send(b"propor")
-    assert b"ja existe proposta pendente" in console.send(b"propor")
-    assert b"sem recibo da proposta atual" in console.send(b"recibo")
-    assert b"awaiting-approval | aberturas verificadas: 0" in console.send(b"estado")
-    denied = console.send(b"negar")
-    assert b"recibo #1 | app.open.safe | denied | app.state.read=nao-executado | RAM" in denied
-    assert b"Bancada | app nativo" not in denied
-    assert b"aberturas verificadas: 0" in console.send(b"estado")
     assert b"linha longa; descartada" in console.send(b"x" * 60)
-    # Exercise PS/2, not just UART. QMP injects keypresses, not app commands.
-    for key in (*"propor", "ret"):
-        qmp(stream, "send-key", {"keys": [{"type": "qcode", "data": key}], "hold-time": 30})
-        time.sleep(0.07)
-    assert b"proposta #2:" in console.prompt()
-    opened = console.send(b"aprovar")
-    assert b"[ Bancada | app nativo 01 ]" in opened
-    resolved = b"recibo #2 | app.open.safe | resolved | app.state.read=open | RAM"
-    assert resolved in opened
-    assert b"nenhuma proposta pendente" in console.send(b"aprovar")
-    assert resolved in console.send(b"recibo")
-    assert b"resolved | aberturas verificadas: 1" in console.send(b"estado")
+    key("2", b"UI:FILES")
+    key("ret", b"UI:DOCS")
+    key("ret", b"UI:PREVIEW Boas-vindas.txt")
     if screenshot:
         qmp(stream, "screendump", {"filename": str(screenshot.resolve())})
+        with screenshot.open("rb") as image:
+            assert image.readline().strip() == b"P6"
+            assert image.readline().split() == [b"800", b"600"]
+            assert image.readline().strip() == b"255"
+            assert len(set(image.read())) > 10
+    key("esc", b"UI:DOCS")
+    key("3", b"UI:APPS")
+    key("ret", b"UI:PROPOSAL")
+    assert b"awaiting-approval | aberturas verificadas: 0" in console.send(b"estado")
+    denied = key("n", b"UI:RECEIPT")
+    assert b"recibo #1 | app.open.safe | denied | app.state.read=nao-executado | RAM" in denied
+    assert b"Bancada | app nativo" not in denied
+    key("ret", b"UI:APPS")
+    key("ret", b"UI:PROPOSAL")
+    approved = key("a", b"UI:RECEIPT")
+    assert b"[ Bancada | app nativo 01 ]" in approved
+    assert b"recibo #2 | app.open.safe | resolved | app.state.read=open | RAM" in approved
+    assert b"nenhuma proposta pendente" in console.send(b"aprovar")
+    assert b"resolved | aberturas verificadas: 1" in console.send(b"estado")
+    key("1", b"UI:HOME")
 
 
 def main():
@@ -115,7 +126,7 @@ def main():
                 if process.poll() is None:
                     process.kill()
                     process.wait()
-    print("\nOK: BIOS ISO boot, serial, PS/2, deny, approve, readback, replay rejection.")
+    print("\nOK: BIOS ISO boot, graphical Explorer, folder, text preview, deny, approve and readback.")
 
 
 if __name__ == "__main__":

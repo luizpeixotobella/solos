@@ -1,7 +1,9 @@
 /* GRUB Multiboot 1 entry, PC BIOS lab. Interrupts stay disabled. */
 .section .multiboot,"a"
 .align 4
-.long 0x1badb002, 0x00000000, -0x1badb002
+.long 0x1badb002, 0x00000004, -(0x1badb002 + 4)
+.long 0, 0, 0, 0, 0 /* unused address fields */
+.long 0, 800, 600, 32 /* linear framebuffer */
 
 .section .text.boot,"ax"
 .global _start
@@ -12,7 +14,8 @@ _start:
     mov $stack_top, %esp
     and $-16, %esp
     xor %ebp, %ebp
-    sub $12, %esp
+    sub $8, %esp
+    push %ebx
     push %eax
     call kernel_main
 1:  hlt

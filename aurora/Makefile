@@ -10,7 +10,7 @@ CFLAGS_KERNEL := -m32 -std=c11 -O2 -Wall -Wextra -Werror -ffreestanding \
 
 .PHONY: all iso test smoke run
 all: $(BUILD)/aurora.elf
-iso: $(BUILD)/solos-aurora-0.1.iso
+iso: $(BUILD)/solos-aurora-0.2.iso
 
 $(BUILD):
 	mkdir -p "$@"
@@ -18,14 +18,14 @@ $(BUILD):
 $(BUILD)/boot.o: boot.S | $(BUILD)
 	$(CC) -m32 -c "$<" -o "$@"
 
-$(BUILD)/%.o: %.c session.h | $(BUILD)
+$(BUILD)/%.o: %.c session.h explorer.h | $(BUILD)
 	$(CC) $(CFLAGS_KERNEL) -c "$<" -o "$@"
 
-$(BUILD)/aurora.elf: $(BUILD)/boot.o $(BUILD)/kernel.o $(BUILD)/session.o link.ld
+$(BUILD)/aurora.elf: $(BUILD)/boot.o $(BUILD)/kernel.o $(BUILD)/session.o $(BUILD)/explorer.o link.ld
 	$(LD) -m elf_i386 --build-id=none -T link.ld $(filter %.o,$^) -o "$@"
 	grub-file --is-x86-multiboot "$@"
 
-$(BUILD)/solos-aurora-0.1.iso: $(BUILD)/aurora.elf grub.cfg
+$(BUILD)/solos-aurora-0.2.iso: $(BUILD)/aurora.elf grub.cfg
 	mkdir -p "$(BUILD)/iso/boot/grub"
 	cp $(BUILD)/aurora.elf "$(BUILD)/iso/boot/"
 	cp grub.cfg "$(BUILD)/iso/boot/grub/"
@@ -39,8 +39,8 @@ test: $(BUILD)/test-session
 	"$(BUILD)/test-session"
 
 smoke: iso
-	python3 smoke.py "$(QEMU)" "$(BUILD)/solos-aurora-0.1.iso"
+	python3 smoke.py "$(QEMU)" "$(BUILD)/solos-aurora-0.2.iso"
 
 run: iso
 	"$(QEMU)" -machine pc,accel=tcg -m 64 -nodefaults -vga std -nic none \
-	  -boot d -cdrom "$(BUILD)/solos-aurora-0.1.iso" -display none -monitor none -serial stdio
+	  -boot d -cdrom "$(BUILD)/solos-aurora-0.2.iso" -display none -monitor none -serial stdio

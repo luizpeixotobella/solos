@@ -1,6 +1,6 @@
 # SolOS Aurora — 2026-11-22
 
-**Estado:** laboratório 0.1 em VM, não substitui o SolOS Linux nem é instalador.
+**Estado:** laboratório 0.2 em VM, não substitui o SolOS Linux nem é instalador.
 **Base:** derivado do trabalho Explorer/Ghost/Ubuntu 26.04 em `bd7d290`.
 
 ## O problema que escolhemos resolver
@@ -31,3 +31,7 @@ O [laboratório anterior](ghost-gpu-20261110.md) registrou GTX 1050 Ti de 4 GiB 
 ## Repetir
 
 Veja [build e uso](../aurora/README.md). Não há publicação nem rollout; a trilha Linux não foi alterada.
+
+## 0.2 — Explorer no kernel próprio
+
+A ISO independente carrega um framebuffer RGB 800×600 via GRUB/Multiboot 1. O Aurora desenha o Explorer e recebe teclas PS/2; não usa Linux, Qt ou servidor gráfico no convidado. O teste QEMU confirmou Início, Arquivos → Documentos → prévia de `Boas-vindas.txt`, retorno e Apps → Bancada → negação e aprovação com verificação. A prévia vem de conteúdo embutido na imagem, não de um sistema de arquivos. A Bancada ainda é embutida; apenas o recibo em RAM é exibido. Sem mouse, persistência, GPU dedicada, rede ou integração Ghost. O Explorer Linux com mouse continua uma sessão separada.

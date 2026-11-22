@@ -1,4 +1,5 @@
 #include "session.h"
+#include "explorer.h"
 
 #define COM1 0x3f8
 #define COLS 80u
@@ -8,6 +9,7 @@ static volatile unsigned short *const vga = (void *)0xb8000;
 static unsigned int col, row;
 static struct session session;
 static int workbench_visible;
+static int graphics;
 
 static inline void outb(unsigned short port, unsigned char value)
 {
@@ -43,15 +45,18 @@ static void put(char c)
         col = 0; ++row;
     } else if (c == '\b') {
         serial_put('\b'); serial_put(' '); serial_put('\b');
-        if (col) vga[row * COLS + --col] = 0x0b20;
+        if (col) { --col; if (!graphics) vga[row * COLS + col] = 0x0b20; }
     } else {
         serial_put(c);
-        vga[row * COLS + col++] = 0x0b00 | (unsigned char)c;
+        if (!graphics) vga[row * COLS + col] = 0x0b00 | (unsigned char)c;
+        ++col;
         if (col == COLS) { col = 0; ++row; }
     }
     if (row == ROWS) {
+        if (!graphics) {
         for (unsigned int i = 0; i < (ROWS - 1) * COLS; ++i) vga[i] = vga[i + COLS];
         for (unsigned int i = (ROWS - 1) * COLS; i < ROWS * COLS; ++i) vga[i] = 0x0b20;
+        }
         --row;
     }
 }
@@ -72,11 +77,13 @@ static int equal(const char *a, const char *b)
     return *a == *b;
 }
 
-/* PC BIOS PS/2, translated set 1; lowercase US keys, Enter and Backspace. */
+static void dispatch(const char *line);
+
+/* PC BIOS PS/2, translated set 1. Serial keeps the original console. */
 static int input(void)
 {
     static const char keys[128] = {
-        [0x0e]='\b', [0x1c]='\n', [0x39]=' ',
+        [0x02]='1', [0x03]='2', [0x04]='3', [0x01]=27, [0x0e]='\b', [0x1c]='\n', [0x39]=' ',
         [0x10]='q', [0x11]='w', [0x12]='e', [0x13]='r', [0x14]='t',
         [0x15]='y', [0x16]='u', [0x17]='i', [0x18]='o', [0x19]='p',
         [0x1e]='a', [0x1f]='s', [0x20]='d', [0x21]='f', [0x22]='g',
@@ -94,7 +101,17 @@ static int input(void)
             if (status & 0x20) continue;
             if (scan == 0xe0) { extended = 1; continue; }
             if (extended) { extended = 0; continue; }
-            if (scan < 128 && keys[scan]) return keys[scan];
+            if (scan < 128 && keys[scan]) {
+                if (!graphics) return keys[scan];
+                int action = explorer_key(keys[scan]);
+                if (action == UI_PROPOSE) dispatch("propor");
+                else if (action == UI_APPROVE) dispatch("aprovar");
+                else if (action == UI_DENY) dispatch("negar");
+                if (action != UI_NONE) {
+                    explorer_draw(&session);
+                    text(explorer_marker());
+                }
+            }
         }
         __asm__ volatile ("pause");
     }
@@ -146,12 +163,14 @@ static void dispatch(const char *line)
     } else if (*line) text("comando desconhecido; use ajuda\n");
 }
 
-void kernel_main(unsigned int magic)
+void kernel_main(unsigned int magic, const void *boot_info)
 {
     serial_init();
-    for (unsigned int i = 0; i < ROWS * COLS; ++i) vga[i] = 0x0b20;
     if (magic != 0x2badb002) { text("boot Multiboot invalido\n"); return; }
-    text("SolOS AURORA 0.1 | kernel proprio | modo laboratorio\n");
+    graphics = explorer_init(boot_info);
+    if (graphics) { explorer_draw(&session); text(explorer_marker()); }
+    else for (unsigned int i = 0; i < ROWS * COLS; ++i) vga[i] = 0x0b20;
+    text("SolOS AURORA 0.2 | kernel proprio | modo laboratorio\n");
     text("Uma proposta. Uma decisao. Um recibo.\n");
     text("Digite ajuda ou propor.\n");
     char line[48];

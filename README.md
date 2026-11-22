@@ -4,7 +4,7 @@ SolOS is an operating environment built around agency, explicit ownership, and a
 
 ## Separate experimental track: SolOS Aurora
 
-[Aurora](docs/solos-aurora.md) boots its own small kernel in a VM and carries over the Ghost Resolution Loop as a system interaction model. This track does not replace the Linux-based v1.0 described below. [Build and VM instructions](aurora/README.md).
+[Aurora](docs/solos-aurora.md) boots its own small kernel and keyboard-driven graphical Explorer in a VM and carries over the Ghost Resolution Loop as a system interaction model. This track does not replace the Linux-based v1.0 described below. [Build and VM instructions](aurora/README.md).
 
 ## Current focus
 
