@@ -1,3 +1,10 @@
+## 2026-11-22 — SolOS Aurora 0.1
+
+- Opened `lab/solos-aurora` from the existing Explorer/Ghost/Ubuntu 26.04 work (`bd7d290`); Linux packaging remains untouched.
+- Booted a standalone kernel with the first approve/deny/verify/receipt loop and one built-in app, Bancada.
+- Passed host state-transition tests and a BIOS ISO boot in QEMU through serial and PS/2. No network, writable disk, Ghost runtime or GPU changes.
+- See [Aurora phase record](solos-aurora.md).
+
 # SolOS Devlog
 
 ## 2026-08-29 — Durable Ghost ecosystem evidence and cleanup pass

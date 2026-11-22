@@ -1,0 +1,33 @@
+# SolOS Aurora — 2026-11-22
+
+**Estado:** laboratório 0.1 em VM, não substitui o SolOS Linux nem é instalador.
+**Base:** derivado do trabalho Explorer/Ghost/Ubuntu 26.04 em `bd7d290`.
+
+## O problema que escolhemos resolver
+
+Quem usa um assistente no sistema precisa distinguir o que ele sugeriu, o que a pessoa permitiu e o que de fato aconteceu. Em vez de fazer do Ghost mais um app com poderes implícitos, Aurora experimenta o inverso: **apps declaram ações, a pessoa decide, e o sistema confere o resultado antes de emitir o recibo**. A primeira tarefa é deliberadamente pequena: abrir a Bancada e explicar por que ela abriu — ou não abriu — sem consultar uma IA nem ler logs de depuração.
+
+## O que vem do SolOS existente
+
+- O [Ghost Resolution Loop](ghost-resolution-loop.md) dá o vocabulário: objetivo, proposta, aprovação, capacidade, verificação e evidência. A fatia Aurora usa os mesmos nomes de capacidade `app.open.safe` e `app.state.read` e falha fechada em transições fora de ordem.
+- O [runtime intermediário](architecture-v1.md) permanece como referência para separar política, adaptadores e apresentação. Nesta fatia, `session.c` implementa a máquina de estados; o kernel faz o papel de adaptador de entrada e saída; a Bancada tem uma interface de ação e leitura de estado.
+- Shell Qt, Explorer, runtime Rust, Daemon, API Ghost, scripts GPU e ISO Linux permanecem na árvore e são referência de migração. Nenhum binário Linux, serviço Ghost ou esquema de persistência v1 é consumido pelo novo kernel. O contrato foi reimplementado em C nesta fatia, não importado como ABI e não é compatível no fio com o Daemon.
+
+## 0.1: o que realmente roda
+
+GRUB/Multiboot 1 → kernel próprio freestanding x86 de 32 bits → console VGA/PS/2 e COM1 → sessão de aprovação → Bancada (painel de texto embutido no kernel). A arquitetura de boot foi escolhida para a primeira VM, não como promessa de ABI ou plataforma de produção. O verificador relê um sinal da própria Bancada em RAM; não é um processo independente nem comprova visualização por uma pessoa. O recibo cobre apenas a proposta atual, é volátil e não é assinado. Não há isolamento entre apps, privilégios, sistema de arquivos, execução de programas externos, modelos, rede, UEFI, Secure Boot ou drivers GPU. O teclado/serial da VM têm a mesma autoridade sobre a sessão; não são fronteiras de autenticação.
+
+## Aceitação e próximos cortes
+
+1. **0.1 — demonstrado:** boot da ISO de verdade em QEMU/BIOS/TCG, 64 MiB, sem NIC e sem disco gravável. Negar não abre, aprovar abre e verifica uma vez, repetir não reexecuta, proposta pendente não é substituída. Exercita serial e teclado PS/2. Teste host injeta falha de verificação e confirma que ela não é registrada como sucesso.
+2. **Menu de intenções:** lista curta e inspecionável de apps/ações; começar pela Bancada e um Diário de recibos da sessão. Medida: outra pessoa consegue negar e depois aprovar a mesma intenção, e distinguir ambos os resultados no Diário sem consultar o terminal serial.
+3. **Fronteira de apps:** mover um app para espaço de usuário, tornar a mediação observável fora do próprio app e validar a exportação/recuperação dos recibos com dispositivo virtual descartável. A partir daqui, avaliar x86_64/UEFI como novo alvo antes de hardware real; não congelar a ABI deste protótipo.
+4. **Ghost sem depender de um driver novo:** portar o contrato mínimo de proposta e saída. A primeira integração real pode usar o Ghost como serviço Linux/Windows separado e autenticado, em laboratório privado, sem acesso direto a ações privilegiadas. Mantém o caminho Linux como alternativa enquanto Aurora amadurece; nada disso está ativo na 0.1.
+
+### RONALDO: trilha separada
+
+O [laboratório anterior](ghost-gpu-20261110.md) registrou GTX 1050 Ti de 4 GiB e inferência Vulkan no Windows. Isso é referência, não evidência de driver Linux atual nem de suporte no Aurora. Antes de implantação: reconfirmar GPU/driver e baseline CPU, medir Ghost no sistema já suportado em ambiente reversível e só depois decidir entre GPU no hospedeiro, passthrough ou suporte nativo. Teste de VM com VGA emulada não valida NVIDIA. Não instalar driver, substituir partições ou modificar o RONALDO nesta fase.
+
+## Repetir
+
+Veja [build e uso](../aurora/README.md). Não há publicação nem rollout; a trilha Linux não foi alterada.
