@@ -79,6 +79,79 @@ static int equal(const char *a, const char *b)
 
 static void dispatch(const char *line);
 
+static int controller_write(unsigned short port, unsigned char value)
+{
+    for (unsigned int i = 0; i < 100000; ++i)
+        if (!(inb(0x64) & 2)) { outb(port, value); return 1; }
+    return 0;
+}
+
+static int controller_read(int auxiliary)
+{
+    for (unsigned int i = 0; i < 100000; ++i) {
+        unsigned char status = inb(0x64);
+        if (status & 1) {
+            int value = inb(0x60);
+            if (!(status & 0xc0) && !!(status & 0x20) == auxiliary) return value;
+        }
+    }
+    return -1;
+}
+
+static int mouse_ready;
+static int mouse_x = 400, mouse_y = 300;
+
+static int mouse_init(void)
+{
+    /* The BIOS has initialized i8042; enable AUX but keep IRQ12 off for polling. */
+    for (unsigned int i = 0; i < 32 && (inb(0x64) & 1); ++i) (void)inb(0x60);
+    if (!controller_write(0x64, 0xa8) || !controller_write(0x64, 0x20)) return 0;
+    int config = controller_read(0);
+    if (config < 0 || !controller_write(0x64, 0x60) ||
+        !controller_write(0x60, config & ~0x22)) return 0;
+    if (!controller_write(0x64, 0xd4) || !controller_write(0x60, 0xf6) ||
+        controller_read(1) != 0xfa) return 0;
+    return controller_write(0x64, 0xd4) && controller_write(0x60, 0xf4) && controller_read(1) == 0xfa;
+}
+
+static void apply_action(enum ui_action action)
+{
+    if (action == UI_NONE) return;
+    if (action == UI_PROPOSE) dispatch("propor");
+    else if (action == UI_APPROVE) dispatch("aprovar");
+    else if (action == UI_DENY) dispatch("negar");
+    explorer_draw(&session);
+    text(explorer_marker());
+    if (equal(explorer_marker(), "UI:JOURNAL\n")) {
+        for (unsigned int i = 0; i < session.count; ++i) {
+            const struct entry *e = journal_at(&session, i);
+            text("DIARIO #"); number(e->id); put(' '); text(phase_name(e->outcome)); put('\n');
+        }
+    }
+}
+
+static int clamp(int n, int max) { return n < 0 ? 0 : n > max ? max : n; }
+
+static void mouse_byte(unsigned char value)
+{
+    static unsigned char data[3];
+    static unsigned int offset;
+    static int left;
+    if (!offset && !(value & 8)) return;
+    data[offset++] = value;
+    if (offset != 3) return;
+    offset = 0;
+    if (!(data[0] & 0xc0)) {
+        int dx = data[1] - ((data[0] & 0x10) ? 256 : 0);
+        int dy = data[2] - ((data[0] & 0x20) ? 256 : 0);
+        mouse_x = clamp(mouse_x + dx, 799);
+        mouse_y = clamp(mouse_y - dy, 599);
+        if (dx || dy) explorer_pointer(mouse_x, mouse_y);
+    }
+    if (!left && (data[0] & 1)) apply_action(explorer_click(mouse_x, mouse_y));
+    left = data[0] & 1;
+}
+
 /* PC BIOS PS/2, translated set 1. Serial keeps the original console. */
 static int input(void)
 {
@@ -98,19 +171,13 @@ static int input(void)
         unsigned char status = inb(0x64);
         if (status & 1) {
             unsigned char scan = inb(0x60);
-            if (status & 0x20) continue;
+            if (status & 0xc0) continue;
+            if (status & 0x20) { if (mouse_ready) mouse_byte(scan); continue; }
             if (scan == 0xe0) { extended = 1; continue; }
             if (extended) { extended = 0; continue; }
             if (scan < 128 && keys[scan]) {
                 if (!graphics) return keys[scan];
-                int action = explorer_key(keys[scan]);
-                if (action == UI_PROPOSE) dispatch("propor");
-                else if (action == UI_APPROVE) dispatch("aprovar");
-                else if (action == UI_DENY) dispatch("negar");
-                if (action != UI_NONE) {
-                    explorer_draw(&session);
-                    text(explorer_marker());
-                }
+                apply_action(explorer_key(keys[scan]));
             }
         }
         __asm__ volatile ("pause");
@@ -168,9 +235,15 @@ void kernel_main(unsigned int magic, const void *boot_info)
     serial_init();
     if (magic != 0x2badb002) { text("boot Multiboot invalido\n"); return; }
     graphics = explorer_init(boot_info);
-    if (graphics) { explorer_draw(&session); text(explorer_marker()); }
+    if (graphics) {
+        explorer_draw(&session);
+        mouse_ready = mouse_init();
+        if (mouse_ready) explorer_pointer(mouse_x, mouse_y);
+        text(mouse_ready ? "PS2:MOUSE\n" : "PS2:KEYBOARD ONLY\n");
+        text(explorer_marker());
+    }
     else for (unsigned int i = 0; i < ROWS * COLS; ++i) vga[i] = 0x0b20;
-    text("SolOS AURORA 0.2 | kernel proprio | modo laboratorio\n");
+    text("SolOS AURORA 0.3 | kernel proprio | modo laboratorio\n");
     text("Uma proposta. Uma decisao. Um recibo.\n");
     text("Digite ajuda ou propor.\n");
     char line[48];

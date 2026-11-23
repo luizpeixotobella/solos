@@ -4,7 +4,7 @@ typedef unsigned int u32;
 static volatile unsigned char *frame;
 static u32 pitch;
 static unsigned char rpos, gpos, bpos;
-enum page { HOME, FILES, DOCS, PREVIEW, APPS, PROPOSAL, RECEIPT };
+enum page { HOME, FILES, DOCS, PREVIEW, APPS, PROPOSAL, RECEIPT, JOURNAL };
 static enum page page;
 
 static u32 little32(const unsigned char *p)
@@ -76,6 +76,37 @@ static void label(unsigned int x, unsigned int y, int size, u32 color, const cha
     }
 }
 
+/* Save and restore the pixels under the pointer, avoiding full-screen redraws on motion. */
+static int cursor_x, cursor_y, cursor_on;
+static u32 saved[12][9];
+
+static volatile u32 *pixel(int x, int y)
+{
+    return (void *)(frame + y * pitch + x * 4);
+}
+
+static void paint_pointer(int restore)
+{
+    for (int j = 0; j < 12 && cursor_y + j < 600; ++j)
+        for (int i = 0; i < 9 && cursor_x + i < 800; ++i) {
+            if (i > j / 2 + 1) continue;
+            volatile u32 *dst = pixel(cursor_x + i, cursor_y + j);
+            if (restore) *dst = saved[j][i];
+            else {
+                saved[j][i] = *dst;
+                *dst = (i == 0 || i == j / 2 + 1 || j == 11) ? 0 :
+                    (255u << rpos) | (255u << gpos) | (255u << bpos);
+            }
+        }
+}
+
+void explorer_pointer(int x, int y)
+{
+    if (cursor_on) paint_pointer(1);
+    cursor_x = x; cursor_y = y; cursor_on = 1;
+    paint_pointer(0);
+}
+
 static const char *const demo[] = {
     "Ola do SolOS Aurora.", "Este texto vive na imagem de boot.", "Nao foi lido do disco do computador."
 };
@@ -98,13 +129,13 @@ void explorer_draw(const struct session *s)
     rect(0, 0, 190, 600, 0x152336);
     rect(0, 0, 800, 5, MINT);
     label(24, 41, 4, FG, "SOLOS");
-    label(24, 81, 2, MINT, "AURORA 0.2");
-    int tab = page == HOME ? 0 : page <= PREVIEW ? 1 : 2;
-    for (int i = 0; i < 3; ++i) {
+    label(24, 81, 2, MINT, "AURORA 0.3");
+    int tab = page == HOME ? 0 : page <= PREVIEW ? 1 : page == JOURNAL ? 3 : 2;
+    for (int i = 0; i < 4; ++i) {
         u32 y = 148 + i * 55;
         if (tab == i) rect(16, y - 12, 158, 42, 0x2a4663);
         label(27, y, 2, tab == i ? MINT : FG,
-            i == 0 ? "1 INICIO" : i == 1 ? "2 ARQUIVOS" : "3 APPS");
+            i == 0 ? "1 INICIO" : i == 1 ? "2 ARQUIVOS" : i == 2 ? "3 APPS" : "4 DIARIO");
     }
     label(24, 553, 2, MUTED, "SEM REDE");
     label(222, 41, 2, MINT, "EXPLORER NATIVO / LAB");
@@ -113,6 +144,7 @@ void explorer_draw(const struct session *s)
     if (page == FILES) heading = "Arquivos";
     else if (page == DOCS) heading = "Documentos";
     else if (page == PREVIEW) heading = "Boas-vindas.txt";
+    else if (page == JOURNAL) heading = "Diario de recibos";
     else if (page >= APPS) heading = "Bancada";
     label(222, 106, 4, FG, heading);
     switch (page) {
@@ -125,24 +157,44 @@ void explorer_draw(const struct session *s)
         for (unsigned int i = 0; i < sizeof(demo) / sizeof(*demo); ++i)
             label(244, 202 + i * 35, 2, FG, demo[i]);
         break;
-    case APPS: card(172, "Abrir Bancada", "Enter para propor a abertura."); break;
+    case APPS: card(172, "Abrir Bancada", "Clique ou Enter para propor."); break;
     case PROPOSAL: card(172, "Abrir Bancada", "Capacidade app.open.safe");
-                   card(275, "Sua decisao", "A para aprovar. N para negar."); break;
+                   rect(222, 275, 263, 70, 0x21604f);
+                   rect(507, 275, 263, 70, 0x713b4c);
+                   label(243, 299, 3, FG, "A APROVAR");
+                   label(528, 299, 3, FG, "N NEGAR"); break;
     case RECEIPT:
         if (s->phase == RESOLVED) card(172, "Bancada aberta", "Estado relido - app.state.read");
         else if (s->phase == DENIED) card(172, "Abertura negada", "Nenhuma acao foi executada.");
         else card(172, "Sem confirmacao", "A abertura nao foi verificada.");
-        card(275, "Recibo da sessao", "So na RAM. Enter para voltar aos apps.");
+        card(275, "Ver Diario", "Clique ou 4. Os recibos ficam na RAM.");
+        break;
+    case JOURNAL:
+        if (!s->count) card(172, "Sem recibos", "Abra Apps para experimentar a Bancada.");
+        for (unsigned int i = 0; i < s->count; ++i) {
+            const struct entry *e = journal_at(s, i);
+            char id[11]; unsigned int n = e->id, end = 10;
+            id[end] = 0;
+            do { id[--end] = '0' + n % 10; n /= 10; } while (n);
+            u32 y = 172 + i * 78;
+            rect(222, y, 548, 66, 0x1d3048);
+            label(239, y + 14, 2, MINT, "RECIBO");
+            label(332, y + 14, 2, MINT, id + end);
+            label(239, y + 39, 2, FG, e->outcome == DENIED ? "NEGADA - NAO EXECUTADA" :
+                e->outcome == RESOLVED ? "ABERTURA VERIFICADA" : "ABERTURA NAO VERIFICADA");
+        }
+        label(222, 501, 2, MUTED, "ULTIMOS 4 RESULTADOS / SO NA RAM");
         break;
     }
-    label(222, 550, 2, MUTED, "1 2 3 NAVEGAR   ENTER ABRIR   ESC VOLTAR");
+    label(222, 550, 2, MUTED, "1 A 4 NAVEGAR   ENTER ABRIR   ESC VOLTAR");
+    if (cursor_on) paint_pointer(0);
 }
 
 const char *explorer_marker(void)
 {
     static const char *const markers[] = {
         "UI:HOME\n", "UI:FILES\n", "UI:DOCS\n", "UI:PREVIEW Boas-vindas.txt\n",
-        "UI:APPS\n", "UI:PROPOSAL\n", "UI:RECEIPT\n"
+        "UI:APPS\n", "UI:PROPOSAL\n", "UI:RECEIPT\n", "UI:JOURNAL\n"
     };
     return markers[page];
 }
@@ -157,6 +209,7 @@ enum ui_action explorer_key(int key)
     if (key == '1') page = HOME;
     else if (key == '2') page = FILES;
     else if (key == '3') page = APPS;
+    else if (key == '4') page = JOURNAL;
     else if (key == 27) page = page == PREVIEW ? DOCS : page == DOCS ? FILES : page == RECEIPT ? APPS : HOME;
     else if (key == '\n') {
         if (page == FILES) page = DOCS;
@@ -166,4 +219,23 @@ enum ui_action explorer_key(int key)
         else return UI_NONE;
     } else return UI_NONE;
     return UI_REDRAW;
+}
+
+static int hits(int x, int y, int left, int top, int w, int h)
+{
+    return x >= left && x < left + w && y >= top && y < top + h;
+}
+
+enum ui_action explorer_click(int x, int y)
+{
+    if (page == PROPOSAL) {
+        if (hits(x, y, 222, 275, 263, 70)) return explorer_key('a');
+        if (hits(x, y, 507, 275, 263, 70)) return explorer_key('n');
+        return UI_NONE;
+    }
+    for (int i = 0; i < 4; ++i)
+        if (hits(x, y, 16, 136 + i * 55, 158, 42)) return explorer_key('1' + i);
+    if (page == RECEIPT && hits(x, y, 222, 275, 548, 85)) return explorer_key('4');
+    if (hits(x, y, 222, 172, 548, 85)) return explorer_key('\n');
+    return UI_NONE;
 }

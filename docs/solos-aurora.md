@@ -1,6 +1,6 @@
 # SolOS Aurora — 2026-11-22
 
-**Estado:** laboratório 0.2 em VM, não substitui o SolOS Linux nem é instalador.
+**Estado:** laboratório 0.3 em VM, não substitui o SolOS Linux nem é instalador.
 **Base:** derivado do trabalho Explorer/Ghost/Ubuntu 26.04 em `bd7d290`.
 
 ## O problema que escolhemos resolver
@@ -35,3 +35,7 @@ Veja [build e uso](../aurora/README.md). Não há publicação nem rollout; a tr
 ## 0.2 — Explorer no kernel próprio
 
 A ISO independente carrega um framebuffer RGB 800×600 via GRUB/Multiboot 1. O Aurora desenha o Explorer e recebe teclas PS/2; não usa Linux, Qt ou servidor gráfico no convidado. O teste QEMU confirmou Início, Arquivos → Documentos → prévia de `Boas-vindas.txt`, retorno e Apps → Bancada → negação e aprovação com verificação. A prévia vem de conteúdo embutido na imagem, não de um sistema de arquivos. A Bancada ainda é embutida; apenas o recibo em RAM é exibido. Sem mouse, persistência, GPU dedicada, rede ou integração Ghost. O Explorer Linux com mouse continua uma sessão separada.
+
+## 0.3 — Mouse e Diário
+
+Ponteiro PS/2 relativo, cliques de navegação e decisão e um Diário dos quatro últimos resultados, em ordem e em RAM. No QEMU, o teste nega uma proposta pelo mouse, aprova outra, confere uma única abertura verificada e lê os dois registros. O teste de host também cobre falha de verificação e substituição do registro mais antigo. A ISO continua sem NIC nem disco gravável.

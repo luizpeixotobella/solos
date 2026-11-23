@@ -37,6 +37,17 @@ int main(void)
     assert(decide(&s, 1, &app) == UNVERIFIED && s.phase == FAILED);
     assert(f.calls == 2 && f.reads == 2 && s.openings == 1);
     assert(decide(&s, 1, &app) == NO_PENDING);
+    assert(journal_at(&s, 0)->outcome == DENIED);
+    assert(journal_at(&s, 1)->outcome == RESOLVED);
+    assert(journal_at(&s, 2)->outcome == FAILED);
+    for (int i = 0; i < 4; ++i) {
+        assert(propose(&s) == OK);
+        assert(decide(&s, 0, &app) == OK);
+    }
+    assert(s.count == JOURNAL_CAP);
+    assert(journal_at(&s, 0)->id == 4 && journal_at(&s, 3)->id == 7);
+    assert(!journal_at(&s, 4));
+    s.phase = FAILED;
     s.id = ~0u;
     assert(propose(&s) == LIMIT && s.phase == FAILED);
     puts("OK: invalid, pending, duplicate, denied, approved, unverified, exhausted");

@@ -54,13 +54,33 @@ def qmp(stream, command, arguments=None):
 def verify(process, stream, screenshot):
     console = Console(process)
     boot = console.expect(b"aurora> ", 25)
-    assert b"SolOS AURORA 0.2 | kernel proprio" in boot and b"UI:HOME" in boot
+    assert b"SolOS AURORA 0.3 | kernel proprio" in boot and b"UI:HOME" in boot
 
     def key(name, marker):
         qmp(stream, "send-key", {"keys": [{"type": "qcode", "data": name}], "hold-time": 45})
         before = console.expect(marker + b"\r\n")
         time.sleep(.075)
         return before
+
+    assert b"PS2:MOUSE" in boot
+    x, y = 400, 300
+
+    def click(nx, ny, marker):
+        nonlocal x, y
+        while (x, y) != (nx, ny):
+            dx = max(-100, min(100, nx - x))
+            dy = max(-100, min(100, ny - y))
+            qmp(stream, "input-send-event", {"events": [
+                {"type": "rel", "data": {"axis": "x", "value": dx}},
+                {"type": "rel", "data": {"axis": "y", "value": dy}}]})
+            x += dx
+            y += dy
+            time.sleep(.045)
+        for down in (True, False):
+            qmp(stream, "input-send-event", {"events": [
+                {"type": "btn", "data": {"button": "left", "down": down}}]})
+            time.sleep(.09)
+        return console.expect(marker + b"\r\n")
 
     assert b"nenhuma proposta pendente" in console.send(b"aprovar")
     assert b"linha longa; descartada" in console.send(b"x" * 60)
@@ -75,20 +95,25 @@ def verify(process, stream, screenshot):
             assert image.readline().strip() == b"255"
             assert len(set(image.read())) > 10
     key("esc", b"UI:DOCS")
-    key("3", b"UI:APPS")
-    key("ret", b"UI:PROPOSAL")
+    click(75, 267, b"UI:APPS")
+    click(450, 211, b"UI:PROPOSAL")
     assert b"awaiting-approval | aberturas verificadas: 0" in console.send(b"estado")
-    denied = key("n", b"UI:RECEIPT")
+    denied = click(600, 305, b"UI:RECEIPT")
     assert b"recibo #1 | app.open.safe | denied | app.state.read=nao-executado | RAM" in denied
     assert b"Bancada | app nativo" not in denied
-    key("ret", b"UI:APPS")
-    key("ret", b"UI:PROPOSAL")
-    approved = key("a", b"UI:RECEIPT")
+    click(75, 267, b"UI:APPS")
+    click(450, 211, b"UI:PROPOSAL")
+    approved = click(305, 305, b"UI:RECEIPT")
     assert b"[ Bancada | app nativo 01 ]" in approved
     assert b"recibo #2 | app.open.safe | resolved | app.state.read=open | RAM" in approved
     assert b"nenhuma proposta pendente" in console.send(b"aprovar")
     assert b"resolved | aberturas verificadas: 1" in console.send(b"estado")
-    key("1", b"UI:HOME")
+    click(457, 310, b"UI:JOURNAL")
+    console.expect(b"DIARIO #1 denied\r\n")
+    console.expect(b"DIARIO #2 resolved\r\n")
+    if screenshot:
+        qmp(stream, "screendump", {"filename": str(screenshot.resolve())})
+    click(75, 152, b"UI:HOME")
 
 
 def main():
@@ -126,7 +151,7 @@ def main():
                 if process.poll() is None:
                     process.kill()
                     process.wait()
-    print("\nOK: BIOS ISO boot, graphical Explorer, folder, text preview, deny, approve and readback.")
+    print("\nOK: BIOS ISO boot, graphical Explorer, folder, text preview, mouse, deny, approve, and both journal entries.")
 
 
 if __name__ == "__main__":
