@@ -1,6 +1,6 @@
 # SolOS Aurora — 2026-11-22
 
-**Estado:** laboratório 0.3 em VM, não substitui o SolOS Linux nem é instalador.
+**Estado:** laboratório 0.4 em VM, não substitui o SolOS Linux nem é instalador.
 **Base:** derivado do trabalho Explorer/Ghost/Ubuntu 26.04 em `bd7d290`.
 
 ## O problema que escolhemos resolver
@@ -15,7 +15,7 @@ Quem usa um assistente no sistema precisa distinguir o que ele sugeriu, o que a 
 
 ## 0.1: o que realmente roda
 
-GRUB/Multiboot 1 → kernel próprio freestanding x86 de 32 bits → console VGA/PS/2 e COM1 → sessão de aprovação → Bancada (painel de texto embutido no kernel). A arquitetura de boot foi escolhida para a primeira VM, não como promessa de ABI ou plataforma de produção. O verificador relê um sinal da própria Bancada em RAM; não é um processo independente nem comprova visualização por uma pessoa. O recibo cobre apenas a proposta atual, é volátil e não é assinado. Não há isolamento entre apps, privilégios, sistema de arquivos, execução de programas externos, modelos, rede, UEFI, Secure Boot ou drivers GPU. O teclado/serial da VM têm a mesma autoridade sobre a sessão; não são fronteiras de autenticação.
+GRUB/Multiboot 1 → kernel próprio freestanding x86 de 32 bits → console VGA/PS/2 e COM1 → sessão de aprovação → Bancada (painel de texto embutido no kernel). A arquitetura de boot foi escolhida para a primeira VM, não como promessa de ABI ou plataforma de produção. O verificador relê um sinal da própria Bancada em RAM; não é um processo independente nem comprova visualização por uma pessoa. Na 0.1, o recibo cobria apenas a proposta atual e era volátil; recibos ainda não são assinados. Não há isolamento entre apps, privilégios, sistema de arquivos, execução de programas externos, modelos, rede, UEFI, Secure Boot ou drivers GPU. O teclado/serial da VM têm a mesma autoridade sobre a sessão; não são fronteiras de autenticação.
 
 ## Aceitação e próximos cortes
 
@@ -39,3 +39,7 @@ A ISO independente carrega um framebuffer RGB 800×600 via GRUB/Multiboot 1. O A
 ## 0.3 — Mouse e Diário
 
 Ponteiro PS/2 relativo, cliques de navegação e decisão e um Diário dos quatro últimos resultados, em ordem e em RAM. No QEMU, o teste nega uma proposta pelo mouse, aprova outra, confere uma única abertura verificada e lê os dois registros. O teste de host também cobre falha de verificação e substituição do registro mais antigo. A ISO continua sem NIC nem disco gravável.
+
+## 0.4 — Primeiro armazenamento persistente
+
+Em QEMU/BIOS, o kernel próprio já guarda um documento serial de uma linha e o Diário em uma imagem IDE descartável, explicitamente marcada pelo host. O teste encerra a primeira VM e inicia outra com a mesma imagem: restaura o texto, a recusa e a abertura verificada, sem reexecutar a Bancada nem restaurar uma autorização pendente. Também testa a volta ao snapshot anterior quando o mais novo é corrompido e verifica que uma imagem sem a marca não foi alterada. Sem disco compatível, continua funcionando em RAM. O Explorer ainda não edita o documento persistido; esse é o próximo passo antes de expandir o formato ou criar um sistema de arquivos.

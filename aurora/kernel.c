@@ -1,5 +1,6 @@
 #include "session.h"
 #include "explorer.h"
+#include "vault.h"
 
 #define COM1 0x3f8
 #define COLS 80u
@@ -8,6 +9,9 @@
 static volatile unsigned short *const vga = (void *)0xb8000;
 static unsigned int col, row;
 static struct session session;
+static struct vault vault;
+static char document[DOCUMENT_MAX + 1];
+static int saved;
 static int workbench_visible;
 static int graphics;
 
@@ -156,7 +160,7 @@ static void mouse_byte(unsigned char value)
 static int input(void)
 {
     static const char keys[128] = {
-        [0x02]='1', [0x03]='2', [0x04]='3', [0x01]=27, [0x0e]='\b', [0x1c]='\n', [0x39]=' ',
+        [0x02]='1', [0x03]='2', [0x04]='3', [0x05]='4', [0x01]=27, [0x0e]='\b', [0x1c]='\n', [0x39]=' ',
         [0x10]='q', [0x11]='w', [0x12]='e', [0x13]='r', [0x14]='t',
         [0x15]='y', [0x16]='u', [0x17]='i', [0x18]='o', [0x19]='p',
         [0x1e]='a', [0x1f]='s', [0x20]='d', [0x21]='f', [0x22]='g',
@@ -201,18 +205,36 @@ static void receipt(void)
     text(" | app.open.safe | "); text(phase_name(session.phase));
     text(" | app.state.read="); text(session.phase == RESOLVED ? "open" :
         session.phase == FAILED ? "not-open" : "nao-executado");
-    text(" | RAM\n");
+    text(saved ? " | DISCO\n" : " | RAM\n");
 }
 
 static void dispatch(const char *line)
 {
-    if (equal(line, "ajuda")) {
-        text("ajuda | propor | aprovar | negar | estado | recibo\n");
+    if (equal(line, "documento")) {
+        text("documento: "); text(*document ? document : "(vazio)"); put('\n');
+    } else if (line[0] == 's' && line[1] == 'a' && line[2] == 'l' &&
+               line[3] == 'v' && line[4] == 'a' && line[5] == 'r' && line[6] == ' ') {
+        const char *source = line + 7;
+        unsigned int len = 0;
+        while (source[len]) ++len;
+        if (!len || len > DOCUMENT_MAX) text("use salvar seguido de 1 a 40 caracteres ASCII\n");
+        else {
+            for (unsigned int i = 0; i <= len; ++i) document[i] = source[i];
+            int stored = vault_save(&vault, &session, document);
+            text(stored ? "documento salvo em DISCO\n" : "documento apenas em RAM\n");
+        }
+    } else if (equal(line, "diario")) {
+        for (unsigned int i = 0; i < session.count; ++i) {
+            const struct entry *e = journal_at(&session, i);
+            text("DIARIO #"); number(e->id); put(' '); text(phase_name(e->outcome)); put('\n');
+        }
+    } else if (equal(line, "ajuda")) {
+        text("ajuda | propor | aprovar | negar | estado | recibo | diario | documento | salvar TEXTO\n");
     } else if (equal(line, "estado")) {
         text("estado: "); text(phase_name(session.phase));
         text(" | aberturas verificadas: "); number(session.openings); put('\n');
     } else if (equal(line, "recibo")) {
-        if (!session.id || session.phase == PENDING) text("sem recibo da proposta atual\n");
+        if (session.phase == IDLE || session.phase == PENDING) text("sem recibo da proposta atual\n");
         else receipt();
     } else if (equal(line, "propor")) {
         enum result result = propose(&session);
@@ -226,7 +248,7 @@ static void dispatch(const char *line)
     } else if (equal(line, "aprovar") || equal(line, "negar")) {
         if (decide(&session, equal(line, "aprovar"), &app) == NO_PENDING)
             text("nenhuma proposta pendente\n");
-        else receipt();
+        else { saved = vault_save(&vault, &session, document); receipt(); }
     } else if (*line) text("comando desconhecido; use ajuda\n");
 }
 
@@ -234,6 +256,7 @@ void kernel_main(unsigned int magic, const void *boot_info)
 {
     serial_init();
     if (magic != 0x2badb002) { text("boot Multiboot invalido\n"); return; }
+    int storage = vault_load(&vault, &session, document);
     graphics = explorer_init(boot_info);
     if (graphics) {
         explorer_draw(&session);
@@ -243,7 +266,8 @@ void kernel_main(unsigned int magic, const void *boot_info)
         text(explorer_marker());
     }
     else for (unsigned int i = 0; i < ROWS * COLS; ++i) vga[i] = 0x0b20;
-    text("SolOS AURORA 0.3 | kernel proprio | modo laboratorio\n");
+    text("SolOS AURORA 0.4 | kernel proprio | modo laboratorio\n");
+    text(storage ? "ARMAZENAMENTO:DISCO\n" : "ARMAZENAMENTO:RAM\n");
     text("Uma proposta. Uma decisao. Um recibo.\n");
     text("Digite ajuda ou propor.\n");
     char line[48];

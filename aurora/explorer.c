@@ -129,7 +129,7 @@ void explorer_draw(const struct session *s)
     rect(0, 0, 190, 600, 0x152336);
     rect(0, 0, 800, 5, MINT);
     label(24, 41, 4, FG, "SOLOS");
-    label(24, 81, 2, MINT, "AURORA 0.3");
+    label(24, 81, 2, MINT, "AURORA 0.4");
     int tab = page == HOME ? 0 : page <= PREVIEW ? 1 : page == JOURNAL ? 3 : 2;
     for (int i = 0; i < 4; ++i) {
         u32 y = 148 + i * 55;
@@ -167,7 +167,7 @@ void explorer_draw(const struct session *s)
         if (s->phase == RESOLVED) card(172, "Bancada aberta", "Estado relido - app.state.read");
         else if (s->phase == DENIED) card(172, "Abertura negada", "Nenhuma acao foi executada.");
         else card(172, "Sem confirmacao", "A abertura nao foi verificada.");
-        card(275, "Ver Diario", "Clique ou 4. Os recibos ficam na RAM.");
+        card(275, "Ver Diario", "Clique ou 4 para conferir os recibos.");
         break;
     case JOURNAL:
         if (!s->count) card(172, "Sem recibos", "Abra Apps para experimentar a Bancada.");
@@ -183,7 +183,7 @@ void explorer_draw(const struct session *s)
             label(239, y + 39, 2, FG, e->outcome == DENIED ? "NEGADA - NAO EXECUTADA" :
                 e->outcome == RESOLVED ? "ABERTURA VERIFICADA" : "ABERTURA NAO VERIFICADA");
         }
-        label(222, 501, 2, MUTED, "ULTIMOS 4 RESULTADOS / SO NA RAM");
+        label(222, 501, 2, MUTED, "ULTIMOS 4 RESULTADOS");
         break;
     }
     label(222, 550, 2, MUTED, "1 A 4 NAVEGAR   ENTER ABRIR   ESC VOLTAR");

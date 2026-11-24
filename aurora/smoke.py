@@ -54,7 +54,7 @@ def qmp(stream, command, arguments=None):
 def verify(process, stream, screenshot):
     console = Console(process)
     boot = console.expect(b"aurora> ", 25)
-    assert b"SolOS AURORA 0.3 | kernel proprio" in boot and b"UI:HOME" in boot
+    assert b"SolOS AURORA 0.4 | kernel proprio" in boot and b"UI:HOME" in boot and b"ARMAZENAMENTO:RAM" in boot
 
     def key(name, marker):
         qmp(stream, "send-key", {"keys": [{"type": "qcode", "data": name}], "hold-time": 45})

@@ -1,28 +1,36 @@
-# SolOS Aurora 0.3 — laboratório
+# SolOS Aurora 0.4 — laboratório
 
-Kernel próprio experimental para VM x86 com BIOS legado. Sem instalador, rede, disco gravável ou Ghost conectado. Veja a [decisão da nova fase](../docs/solos-aurora.md).
+Kernel próprio experimental para VM x86 com BIOS legado. Sem instalador, rede ou Ghost. Veja a [decisão da nova fase](../docs/solos-aurora.md).
 
-## Testar a ISO em VM
+## Testar uma VM descartável
 
-Crie uma **VM nova**, BIOS/Legacy (desative EFI), 64–128 MiB, VGA compatível, sem disco e sem rede. Monte `solos-aurora-0.3.iso` no leitor óptico e inicie pelo DVD. Em QEMU, use o comando abaixo; no VirtualBox, adapte as mesmas opções (VirtualBox ainda não verificado). No Explorer gráfico, use 1 (Início), 2 (Arquivos) e 3 (Apps); Enter abre, Esc volta, A aprova e N nega. O mouse PS/2 também funciona: clique em Apps → Abrir Bancada, decida e abra o Diário pelo botão ou com 4. O Diário mantém os quatro últimos resultados apenas em RAM. Não grave em USB nem tente instalar no notebook.
+Compile a ISO abaixo. Para usar só RAM, inicialize sem disco, removendo a opção `-drive` do comando. Para habilitar persistência, crie uma **imagem nova** com `scratch.py` (ele recusa sobrescrita) e conecte-a como IDE secundário slave:
 
 ```sh
+cd aurora
+python3 scratch.py aurora-lab.img
 qemu-system-x86_64 -machine pc,accel=tcg -m 64 -nodefaults \
-  -vga std -nic none -boot d -cdrom solos-aurora-0.3.iso \
+  -vga std -nic none -boot d -cdrom build/solos-aurora-0.4.iso \
+  -drive file=aurora-lab.img,format=raw,if=ide,index=3,cache=writeback \
   -display none -monitor none -serial stdio
 ```
 
-Na VM, tente `propor` → `negar` → `estado` (zero aberturas); depois `propor` → `aprovar` → `recibo`. A Bancada deve aparecer e o recibo deve mostrar `resolved` e `app.state.read=open`. Um novo `aprovar` sem proposta deve ser recusado. `ajuda` lista os comandos. Os recibos não sobrevivem ao reboot. Para encerrar, desligue a VM pelo hipervisor. Na versão acima (serial), pode-se encerrar QEMU com Ctrl+C.
+**Não** use disco físico, passthrough, pendrive, imagem que contenha dados ou modo de cache que ignore flush. Este caminho de persistência foi testado em QEMU/BIOS, não em VirtualBox nem em hardware.
+
+No serial, use `salvar Meu primeiro documento`, `propor` → `negar`, depois `propor` → `aprovar`. Confirme `DISCO` nas respostas. Encerre o QEMU com Ctrl+C e inicie outra instância com a **mesma** imagem, sem rodar `scratch.py` de novo. Use `documento` e `diario`: devem reaparecer o texto e os dois recibos, sem reabrir a Bancada ou reaplicar decisões. Se o disco não for reconhecido, as mudanças ficam em RAM.
+
+O armazenamento atende a **uma linha de até 40 caracteres ASCII** e aos últimos quatro recibos; não é um sistema de arquivos. O kernel só grava nas duas posições de snapshot do disco marcado, alternando entre elas e pedindo flush antes de confirmar. CRC32 detecta corrupção acidental, mas não autentica nada. Se o snapshot mais novo estiver corrompido, pode-se perder a última versão e voltar à anterior. Propostas pendentes não são restauradas; IDs de propostas que não geraram recibo podem ser reutilizados.
+
+Para ver o Explorer, troque `-display none` por um display gráfico disponível no host. Use 1 (Início), 2 (Arquivos), 3 (Apps), 4 (Diário), Enter, Esc e A/N para decidir. O mouse PS/2 também funciona. A prévia `Boas-vindas.txt` continua embutida; ler e editar o documento persistido é, por enquanto, pelo serial.
 
 ## Compilar e verificar no host
 
 Em Linux x86_64: Make, GCC capaz de emitir objetos `-m32` (sem libc de 32 bits), GNU binutils, GRUB Multiboot/BIOS (`grub-common` e `grub-pc-bin` em Ubuntu), xorriso, QEMU x86 e Python 3.
 
 ```sh
-make -C aurora test      # máquina de estados em host
-make -C aurora iso       # aurora/build/solos-aurora-0.3.iso
-make -C aurora smoke     # boot real BIOS, serial e PS/2 via QMP
-make -C aurora run       # sessão interativa serial
+make -C aurora test         # máquina de estados em host
+make -C aurora iso          # aurora/build/solos-aurora-0.4.iso
+make -C aurora smoke        # sem disco: boot BIOS, Explorer, serial e mouse PS/2
+make -C aurora smoke-vault  # boot frio, recuperação via CRC e disco estranho intacto
+make -C aurora run          # sessão interativa serial sem disco
 ```
-
-O smoke inicia um PC emulado sem NIC, sem discos graváveis e com servidor QMP por socket Unix temporário privado. Para uma captura VGA, rode `python3 aurora/smoke.py qemu-system-x86_64 aurora/build/solos-aurora-0.3.iso --screenshot aurora/build/aurora.ppm`.
