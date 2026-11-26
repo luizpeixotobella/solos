@@ -55,7 +55,9 @@ def qmp(stream, command, arguments=None):
 def verify(process, stream, screenshot):
     console = Console(process)
     boot = console.expect(b"aurora> ", 25)
-    assert b"SolOS AURORA 0.5 | kernel proprio" in boot and b"UI:HOME" in boot and b"ARMAZENAMENTO:RAM" in boot
+    assert b"SolOS AURORA 0.6 | kernel proprio" in boot and b"UI:HOME" in boot and b"ARMAZENAMENTO:RAM" in boot
+
+    assert b"BANCADA:MODO USUARIO" in boot
 
     def key(name, marker):
         qmp(stream, "send-key", {"keys": [{"type": "qcode", "data": name}], "hold-time": 45})
@@ -110,10 +112,11 @@ def verify(process, stream, screenshot):
     assert b"awaiting-approval | aberturas verificadas: 0" in console.send(b"estado")
     denied = click(600, 305, b"UI:RECEIPT")
     assert b"recibo #1 | app.open.safe | denied | app.state.read=nao-executado | RAM" in denied
-    assert b"Bancada | app nativo" not in denied
+    assert b"Bancada | app nativo" not in denied and b"APP:BANCADA" not in denied
     click(75, 267, b"UI:APPS")
     click(450, 211, b"UI:PROPOSAL")
     approved = click(305, 305, b"UI:RECEIPT")
+    assert b"APP:BANCADA retornou do modo usuario" in approved
     assert b"[ Bancada | app nativo 01 ]" in approved
     assert b"recibo #2 | app.open.safe | resolved | app.state.read=open | RAM" in approved
     assert b"nenhuma proposta pendente" in console.send(b"aprovar")

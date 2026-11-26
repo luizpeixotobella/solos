@@ -1,6 +1,6 @@
 # SolOS Aurora — 2026-11-22
 
-**Estado:** laboratório 0.5 em VM, não substitui o SolOS Linux nem é instalador.
+**Estado:** laboratório 0.6 em VM, não substitui o SolOS Linux nem é instalador.
 **Base:** derivado do trabalho Explorer/Ghost/Ubuntu 26.04 em `bd7d290`.
 
 ## O problema que escolhemos resolver
@@ -48,3 +48,10 @@ Em QEMU/BIOS, o kernel próprio já guarda um documento serial de uma linha e o 
 ## 0.5 — Leitura, edição e salvamento no Explorer
 
 **Arquivos → Documentos → Meu documento** abre a mesma linha usada pelo serial. O rascunho é separado do estado salvo; o usuário pode salvá-lo ou descartá-lo. A interface distingue RAM de disco e mantém `Boas-vindas.txt` somente leitura. Não houve alteração no formato de snapshots. O teste de VM salva pelo teclado PS/2, encerra a instância, abre outra com a mesma imagem IDE e compara a tela reaberta e o texto serial. Sem disco, o teste cobre cancelar e salvar pelo mouse em RAM. A edição segue limitada a uma linha ASCII de até 40 caracteres e o alvo continua sendo QEMU/BIOS, sem avanço na trilha Linux, no Ghost ou no RONALDO.
+
+
+## 0.6 — Bancada fora do kernel
+
+A lógica de abertura agora vive em `workbench.bin`, um módulo Multiboot separado, sem símbolos do kernel. Em vez de trocar o kernel do Aurora por um sistema educacional ou portar seu runtime inteiro, este corte reutiliza GRUB/Multiboot e mantém o fluxo já testado de aprovação. Após a aprovação, o Aurora executa a Bancada em ring 3, com páginas próprias para código, pilha e a área onde o app publica seu estado. A única chamada disponível ao app encerra sua execução e devolve o controle ao kernel. O adaptador exige retorno normal e relê o estado publicado; nenhuma aprovação pendente é restaurada no boot. O recibo comprova esse estado da Bancada, não uma janela independente ou um efeito externo.
+
+O QEMU verifica a aprovação gráfica, negação sem execução e falha de verificação em três casos: exceção **depois** de publicar estado, saída normal **sem** estado e ausência do módulo. O Console e o Diário seguem utilizáveis nesses casos. A edição e a persistência de documentos permanecem como na 0.5. O alvo segue BIOS/QEMU, com um único app confiável empacotado, síncrono e sem timeout. Sem processamento concorrente, execução de apps de terceiros, integração Ghost ou alterações no RONALDO.

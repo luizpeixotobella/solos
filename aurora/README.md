@@ -1,4 +1,4 @@
-# SolOS Aurora 0.5 — laboratório
+# SolOS Aurora 0.6 — laboratório
 
 Kernel próprio experimental para VM x86 com BIOS legado. Sem instalador, rede ou Ghost. Veja a [decisão da nova fase](../docs/solos-aurora.md).
 
@@ -10,7 +10,7 @@ Compile a ISO abaixo. Para usar só RAM, inicialize sem disco, removendo a opç�
 cd aurora
 python3 scratch.py aurora-lab.img
 qemu-system-x86_64 -machine pc,accel=tcg -m 64 -nodefaults \
-  -vga std -nic none -boot d -cdrom build/solos-aurora-0.5.iso \
+  -vga std -nic none -boot d -cdrom build/solos-aurora-0.6.iso \
   -drive file=aurora-lab.img,format=raw,if=ide,index=3,cache=writeback \
   -display none -monitor none -serial stdio
 ```
@@ -25,15 +25,22 @@ Para usar o Explorer, troque `-display none` por um display gráfico disponível
 
 Desligue a VM, reinicie com a mesma imagem e abra **Meu documento** de novo. Serial e Explorer usam o mesmo documento: o último salvamento vence, e um `salvar` pelo serial não modifica o rascunho em edição. A prévia `Boas-vindas.txt` continua embutida e somente leitura. Use `3` para Apps, `4` para o Diário e `A`/`N` para decidir na Bancada.
 
+## Bancada em modo usuário
+
+Em **Apps → Abrir Bancada**, negar não executa o app. Aprovar entra no módulo separado `workbench.bin`, carregado pelo GRUB. O kernel só mostra **Bancada aberta** se o app retornar normalmente e o kernel reler o estado publicado. A tela e o Diário continuam no Explorer, não no app. Se o módulo falhar, faltar ou sair sem publicar estado, o recibo registra uma abertura não verificada.
+
+É um laboratório para o módulo empacotado: execução síncrona, sem escalonador, timeout, instalador de apps ou suporte a código de terceiros. Não é uma sandbox para código não confiável.
+
 ## Compilar e verificar no host
 
 Em Linux x86_64: Make, GCC capaz de emitir objetos `-m32` (sem libc de 32 bits), GNU binutils, GRUB Multiboot/BIOS (`grub-common` e `grub-pc-bin` em Ubuntu), xorriso, QEMU x86 e Python 3.
 
 ```sh
 make -C aurora test         # máquina de estados em host
-make -C aurora iso          # aurora/build/solos-aurora-0.5.iso
+make -C aurora iso          # aurora/build/solos-aurora-0.6.iso
 make -C aurora smoke        # sem disco: boot BIOS, Explorer, serial e mouse PS/2
 make -C aurora smoke-vault   # boot frio, recuperação via CRC e disco estranho intacto
 make -C aurora smoke-editor  # edita via PS/2 e compara a tela após desligar e religar
+make -C aurora smoke-user    # exceção após publicar, saída sem estado, módulo ausente
 make -C aurora run          # sessão interativa serial sem disco
 ```

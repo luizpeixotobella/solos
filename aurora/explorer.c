@@ -166,7 +166,7 @@ void explorer_draw(const struct session *s, const char *document, int on_disk)
     rect(0, 0, 190, 600, 0x152336);
     rect(0, 0, 800, 5, MINT);
     label(24, 41, 4, FG, "SOLOS");
-    label(24, 81, 2, MINT, "AURORA 0.5");
+    label(24, 81, 2, MINT, "AURORA 0.6");
     int tab = page == HOME ? 0 : page <= EDIT ? 1 : page == JOURNAL ? 3 : 2;
     for (int i = 0; i < 4; ++i) {
         u32 y = 148 + i * 55;
@@ -219,7 +219,7 @@ void explorer_draw(const struct session *s, const char *document, int on_disk)
                    label(243, 299, 3, FG, "A APROVAR");
                    label(528, 299, 3, FG, "N NEGAR"); break;
     case RECEIPT:
-        if (s->phase == RESOLVED) card(172, "Bancada aberta", "Estado relido - app.state.read");
+        if (s->phase == RESOLVED) card(172, "Bancada aberta", "Modo usuario - estado relido");
         else if (s->phase == DENIED) card(172, "Abertura negada", "Nenhuma acao foi executada.");
         else card(172, "Sem confirmacao", "A abertura nao foi verificada.");
         card(275, "Ver Diario", "Clique ou 4 para conferir os recibos.");

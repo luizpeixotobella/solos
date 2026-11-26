@@ -1,7 +1,7 @@
 /* GRUB Multiboot 1 entry, PC BIOS lab. Interrupts stay disabled. */
 .section .multiboot,"a"
 .align 4
-.long 0x1badb002, 0x00000004, -(0x1badb002 + 4)
+.long 0x1badb002, 0x00000006, -(0x1badb002 + 6)
 .long 0, 0, 0, 0, 0 /* unused address fields */
 .long 0, 800, 600, 32 /* linear framebuffer */
 

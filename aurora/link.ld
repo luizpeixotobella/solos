@@ -10,5 +10,6 @@ SECTIONS {
     . = ALIGN(4096);
     .data : { *(.data .data.*) } :data
     .bss : { *(.bss .bss.*) *(COMMON) } :data
+    ASSERT(. <= 4M, "user pages must fit in the first page table")
     /DISCARD/ : { *(.eh_frame*) *(.note*) *(.comment*) }
 }

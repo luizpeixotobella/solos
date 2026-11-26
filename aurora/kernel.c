@@ -1,6 +1,7 @@
 #include "session.h"
 #include "explorer.h"
 #include "vault.h"
+#include "usermode.h"
 
 #define COM1 0x3f8
 #define COLS 80u
@@ -12,7 +13,7 @@ static struct session session;
 static struct vault vault;
 static char document[DOCUMENT_MAX + 1];
 static int saved, document_on_disk;
-static int workbench_visible;
+static int workbench_exit;
 static int graphics;
 
 static inline void outb(unsigned short port, unsigned char value)
@@ -224,14 +225,23 @@ static int input(void)
 
 static void open_app(void *context)
 {
-    int *visible = context;
-    text("\n[ Bancada | app nativo 01 ]\n");
-    text("Sessao local. Nenhum arquivo, rede ou modelo conectado.\n\n");
-    *visible = 1;
+    int *exit_code = context;
+    *exit_code = usermode_run();
+    if (*exit_code > 0) {
+        text("APP:BANCADA falha x86 #"); number((unsigned int)*exit_code - 1); put('\n');
+    } else if (*exit_code < 0) text("APP:BANCADA indisponivel\n");
+    else text("APP:BANCADA retornou do modo usuario\n");
 }
 
-static int read_app(void *context) { return *(const int *)context; }
-static const struct workbench app = { &workbench_visible, open_app, read_app };
+static int read_app(void *context)
+{
+    if (*(const int *)context != 0 || !usermode_is_open()) return 0;
+    text("\n[ Bancada | app nativo 01 ]\n");
+    text("Estado publicado pelo app em modo usuario e relido pelo kernel.\n\n");
+    return 1;
+}
+
+static const struct workbench app = { &workbench_exit, open_app, read_app };
 
 static void receipt(void)
 {
@@ -269,7 +279,6 @@ static void dispatch(const char *line)
     } else if (equal(line, "propor")) {
         enum result result = propose(&session);
         if (result == OK) {
-            workbench_visible = 0;
             text("proposta #"); number(session.id);
             text(": abrir Bancada [app.open.safe]\n");
             text("aguardando decisao: aprovar ou negar\n");
@@ -295,6 +304,7 @@ void kernel_main(unsigned int magic, const void *boot_info)
     if (magic != 0x2badb002) { text("boot Multiboot invalido\n"); return; }
     int storage = vault_load(&vault, &session, document);
     document_on_disk = storage && vault.generation != 0;
+    int app_ready = usermode_init(boot_info);
     graphics = explorer_init(boot_info);
     if (graphics) {
         explorer_draw(&session, document, document_on_disk);
@@ -304,7 +314,8 @@ void kernel_main(unsigned int magic, const void *boot_info)
         text(explorer_marker());
     }
     else for (unsigned int i = 0; i < ROWS * COLS; ++i) vga[i] = 0x0b20;
-    text("SolOS AURORA 0.5 | kernel proprio | modo laboratorio\n");
+    text("SolOS AURORA 0.6 | kernel proprio | modo laboratorio\n");
+    text(app_ready ? "BANCADA:MODO USUARIO\n" : "BANCADA:INDISPONIVEL\n");
     text(storage ? "ARMAZENAMENTO:DISCO\n" : "ARMAZENAMENTO:RAM\n");
     text("Uma proposta. Uma decisao. Um recibo.\n");
     text("Digite ajuda ou propor.\n");
