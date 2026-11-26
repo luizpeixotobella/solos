@@ -11,7 +11,7 @@ static unsigned int col, row;
 static struct session session;
 static struct vault vault;
 static char document[DOCUMENT_MAX + 1];
-static int saved;
+static int saved, document_on_disk;
 static int workbench_visible;
 static int graphics;
 
@@ -118,13 +118,25 @@ static int mouse_init(void)
     return controller_write(0x64, 0xd4) && controller_write(0x60, 0xf4) && controller_read(1) == 0xfa;
 }
 
+/* Both consoles commit through the same snapshot path. */
+static void save_document(const char *source)
+{
+    unsigned int i = 0;
+    while (source[i]) { document[i] = source[i]; ++i; }
+    document[i] = 0;
+    document_on_disk = vault_save(&vault, &session, document);
+    text(document_on_disk ? "documento salvo em DISCO\n" : "documento apenas em RAM\n");
+    if (graphics) explorer_draw(&session, document, document_on_disk);
+}
+
 static void apply_action(enum ui_action action)
 {
     if (action == UI_NONE) return;
     if (action == UI_PROPOSE) dispatch("propor");
     else if (action == UI_APPROVE) dispatch("aprovar");
     else if (action == UI_DENY) dispatch("negar");
-    explorer_draw(&session);
+    else if (action == UI_SAVE_DOCUMENT) save_document(explorer_draft());
+    if (action != UI_SAVE_DOCUMENT) explorer_draw(&session, document, document_on_disk);
     text(explorer_marker());
     if (equal(explorer_marker(), "UI:JOURNAL\n")) {
         for (unsigned int i = 0; i < session.count; ++i) {
@@ -152,7 +164,7 @@ static void mouse_byte(unsigned char value)
         mouse_y = clamp(mouse_y - dy, 599);
         if (dx || dy) explorer_pointer(mouse_x, mouse_y);
     }
-    if (!left && (data[0] & 1)) apply_action(explorer_click(mouse_x, mouse_y));
+    if (!left && (data[0] & 1)) apply_action(explorer_click(mouse_x, mouse_y, document));
     left = data[0] & 1;
 }
 
@@ -160,7 +172,10 @@ static void mouse_byte(unsigned char value)
 static int input(void)
 {
     static const char keys[128] = {
-        [0x02]='1', [0x03]='2', [0x04]='3', [0x05]='4', [0x01]=27, [0x0e]='\b', [0x1c]='\n', [0x39]=' ',
+        [0x02]='1', [0x03]='2', [0x04]='3', [0x05]='4', [0x06]='5', [0x07]='6', [0x08]='7', [0x09]='8', [0x0a]='9', [0x0b]='0',
+        [0x0c]='-', [0x0d]='=', [0x01]=27, [0x0e]='\b', [0x1c]='\n', [0x39]=' ',
+        [0x1a]='[', [0x1b]=']', [0x27]=';', [0x28]='\'', [0x29]='`', [0x2b]='\\',
+        [0x33]=',', [0x34]='.', [0x35]='/',
         [0x10]='q', [0x11]='w', [0x12]='e', [0x13]='r', [0x14]='t',
         [0x15]='y', [0x16]='u', [0x17]='i', [0x18]='o', [0x19]='p',
         [0x1e]='a', [0x1f]='s', [0x20]='d', [0x21]='f', [0x22]='g',
@@ -168,7 +183,13 @@ static int input(void)
         [0x2c]='z', [0x2d]='x', [0x2e]='c', [0x2f]='v', [0x30]='b',
         [0x31]='n', [0x32]='m'
     };
-    static int extended;
+    static const char shifted[128] = {
+        [0x02]='!', [0x03]='@', [0x04]='#', [0x05]='$', [0x06]='%', [0x07]='^',
+        [0x08]='&', [0x09]='*', [0x0a]='(', [0x0b]=')', [0x0c]='_', [0x0d]='+',
+        [0x1a]='{', [0x1b]='}', [0x27]=':', [0x28]='"', [0x29]='~', [0x2b]='|',
+        [0x33]='<', [0x34]='>', [0x35]='?'
+    };
+    static int extended, pause_bytes, left_shift, right_shift, enter_down;
     for (;;) {
         unsigned char uart = inb(COM1 + 5);
         if (uart != 0xff && (uart & 1)) return inb(COM1);
@@ -177,11 +198,24 @@ static int input(void)
             unsigned char scan = inb(0x60);
             if (status & 0xc0) continue;
             if (status & 0x20) { if (mouse_ready) mouse_byte(scan); continue; }
+            if (pause_bytes) { --pause_bytes; continue; }
+            if (scan == 0xe1) { pause_bytes = 5; extended = 0; continue; }
             if (scan == 0xe0) { extended = 1; continue; }
             if (extended) { extended = 0; continue; }
+            if ((scan & 127) == 0x2a) left_shift = scan < 128;
+            if ((scan & 127) == 0x36) right_shift = scan < 128;
+            if ((scan & 127) == 0x1c) {
+                if (scan < 128 && enter_down) continue;
+                enter_down = scan < 128;
+            }
             if (scan < 128 && keys[scan]) {
-                if (!graphics) return keys[scan];
-                apply_action(explorer_key(keys[scan]));
+                int key = keys[scan];
+                if (left_shift || right_shift) {
+                    if (key >= 'a' && key <= 'z') key -= 'a' - 'A';
+                    else if (shifted[scan]) key = shifted[scan];
+                }
+                if (!graphics) return key;
+                apply_action(explorer_key(key, document));
             }
         }
         __asm__ volatile ("pause");
@@ -218,11 +252,7 @@ static void dispatch(const char *line)
         unsigned int len = 0;
         while (source[len]) ++len;
         if (!len || len > DOCUMENT_MAX) text("use salvar seguido de 1 a 40 caracteres ASCII\n");
-        else {
-            for (unsigned int i = 0; i <= len; ++i) document[i] = source[i];
-            int stored = vault_save(&vault, &session, document);
-            text(stored ? "documento salvo em DISCO\n" : "documento apenas em RAM\n");
-        }
+        else save_document(source);
     } else if (equal(line, "diario")) {
         for (unsigned int i = 0; i < session.count; ++i) {
             const struct entry *e = journal_at(&session, i);
@@ -248,7 +278,14 @@ static void dispatch(const char *line)
     } else if (equal(line, "aprovar") || equal(line, "negar")) {
         if (decide(&session, equal(line, "aprovar"), &app) == NO_PENDING)
             text("nenhuma proposta pendente\n");
-        else { saved = vault_save(&vault, &session, document); receipt(); }
+        else {
+            saved = vault_save(&vault, &session, document);
+            if (saved && !document_on_disk) {
+                document_on_disk = 1;
+                if (graphics) explorer_draw(&session, document, document_on_disk);
+            }
+            receipt();
+        }
     } else if (*line) text("comando desconhecido; use ajuda\n");
 }
 
@@ -257,16 +294,17 @@ void kernel_main(unsigned int magic, const void *boot_info)
     serial_init();
     if (magic != 0x2badb002) { text("boot Multiboot invalido\n"); return; }
     int storage = vault_load(&vault, &session, document);
+    document_on_disk = storage && vault.generation != 0;
     graphics = explorer_init(boot_info);
     if (graphics) {
-        explorer_draw(&session);
+        explorer_draw(&session, document, document_on_disk);
         mouse_ready = mouse_init();
         if (mouse_ready) explorer_pointer(mouse_x, mouse_y);
         text(mouse_ready ? "PS2:MOUSE\n" : "PS2:KEYBOARD ONLY\n");
         text(explorer_marker());
     }
     else for (unsigned int i = 0; i < ROWS * COLS; ++i) vga[i] = 0x0b20;
-    text("SolOS AURORA 0.4 | kernel proprio | modo laboratorio\n");
+    text("SolOS AURORA 0.5 | kernel proprio | modo laboratorio\n");
     text(storage ? "ARMAZENAMENTO:DISCO\n" : "ARMAZENAMENTO:RAM\n");
     text("Uma proposta. Uma decisao. Um recibo.\n");
     text("Digite ajuda ou propor.\n");

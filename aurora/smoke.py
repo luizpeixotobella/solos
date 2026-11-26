@@ -1,5 +1,6 @@
 """Boot the actual ISO with no NIC or writable disk and exercise both inputs."""
 import argparse
+from contextlib import contextmanager
 import json
 import os
 from pathlib import Path
@@ -54,7 +55,7 @@ def qmp(stream, command, arguments=None):
 def verify(process, stream, screenshot):
     console = Console(process)
     boot = console.expect(b"aurora> ", 25)
-    assert b"SolOS AURORA 0.4 | kernel proprio" in boot and b"UI:HOME" in boot and b"ARMAZENAMENTO:RAM" in boot
+    assert b"SolOS AURORA 0.5 | kernel proprio" in boot and b"UI:HOME" in boot and b"ARMAZENAMENTO:RAM" in boot
 
     def key(name, marker):
         qmp(stream, "send-key", {"keys": [{"type": "qcode", "data": name}], "hold-time": 45})
@@ -95,6 +96,15 @@ def verify(process, stream, screenshot):
             assert image.readline().strip() == b"255"
             assert len(set(image.read())) > 10
     key("esc", b"UI:DOCS")
+    click(450, 308, b"UI:DOCUMENT")
+    click(450, 308, b"UI:EDIT")
+    key("x", b"UI:EDIT")
+    click(620, 310, b"UI:DOCUMENT")
+    assert b"documento: (vazio)" in console.send(b"documento")
+    click(450, 308, b"UI:EDIT")
+    key("4", b"UI:EDIT")  # Writes a digit instead of navigating to Diario.
+    assert b"documento apenas em RAM" in click(300, 310, b"UI:DOCUMENT")
+    assert b"documento: 4" in console.send(b"documento")
     click(75, 267, b"UI:APPS")
     click(450, 211, b"UI:PROPOSAL")
     assert b"awaiting-approval | aberturas verificadas: 0" in console.send(b"estado")
@@ -116,18 +126,16 @@ def verify(process, stream, screenshot):
     click(75, 152, b"UI:HOME")
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("qemu")
-    parser.add_argument("iso")
-    parser.add_argument("--screenshot", type=Path, help="optional VGA screendump (.ppm)")
-    args = parser.parse_args()
+@contextmanager
+def boot_qmp(qemu, iso, disk=None):
     with tempfile.TemporaryDirectory(prefix="aurora-") as tmp:
         address = str(Path(tmp) / "qmp")
-        command = [args.qemu, "-machine", "pc,accel=tcg", "-m", "64", "-nodefaults",
-                   "-vga", "std", "-nic", "none", "-boot", "d", "-cdrom", args.iso,
+        command = [qemu, "-machine", "pc,accel=tcg", "-m", "64", "-nodefaults",
+                   "-vga", "std", "-nic", "none", "-boot", "d", "-cdrom", iso,
                    "-display", "none", "-monitor", "none", "-serial", "stdio",
                    "-qmp", f"unix:{address},server=on,wait=off", "-no-reboot"]
+        if disk is not None:
+            command += ["-drive", f"file={disk},format=raw,if=ide,index=3,cache=writeback"]
         with subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE) as process:
             try:
                 with socket.socket(socket.AF_UNIX) as conn:
@@ -144,13 +152,23 @@ def main():
                     with conn.makefile("rwb") as stream:
                         assert "QMP" in json.loads(stream.readline())
                         qmp(stream, "qmp_capabilities")
-                        verify(process, stream, args.screenshot)
+                        yield process, stream
                         qmp(stream, "quit")
                 assert process.wait(timeout=5) == 0
             finally:
                 if process.poll() is None:
                     process.kill()
                     process.wait()
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("qemu")
+    parser.add_argument("iso")
+    parser.add_argument("--screenshot", type=Path, help="optional VGA screendump (.ppm)")
+    args = parser.parse_args()
+    with boot_qmp(args.qemu, args.iso) as (process, stream):
+        verify(process, stream, args.screenshot)
     print("\nOK: BIOS ISO boot, graphical Explorer, folder, text preview, mouse, deny, approve, and both journal entries.")
 
 

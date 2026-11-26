@@ -1,6 +1,6 @@
 # SolOS Aurora — 2026-11-22
 
-**Estado:** laboratório 0.4 em VM, não substitui o SolOS Linux nem é instalador.
+**Estado:** laboratório 0.5 em VM, não substitui o SolOS Linux nem é instalador.
 **Base:** derivado do trabalho Explorer/Ghost/Ubuntu 26.04 em `bd7d290`.
 
 ## O problema que escolhemos resolver
@@ -43,3 +43,8 @@ Ponteiro PS/2 relativo, cliques de navegação e decisão e um Diário dos quatr
 ## 0.4 — Primeiro armazenamento persistente
 
 Em QEMU/BIOS, o kernel próprio já guarda um documento serial de uma linha e o Diário em uma imagem IDE descartável, explicitamente marcada pelo host. O teste encerra a primeira VM e inicia outra com a mesma imagem: restaura o texto, a recusa e a abertura verificada, sem reexecutar a Bancada nem restaurar uma autorização pendente. Também testa a volta ao snapshot anterior quando o mais novo é corrompido e verifica que uma imagem sem a marca não foi alterada. Sem disco compatível, continua funcionando em RAM. O Explorer ainda não edita o documento persistido; esse é o próximo passo antes de expandir o formato ou criar um sistema de arquivos.
+
+
+## 0.5 — Leitura, edição e salvamento no Explorer
+
+**Arquivos → Documentos → Meu documento** abre a mesma linha usada pelo serial. O rascunho é separado do estado salvo; o usuário pode salvá-lo ou descartá-lo. A interface distingue RAM de disco e mantém `Boas-vindas.txt` somente leitura. Não houve alteração no formato de snapshots. O teste de VM salva pelo teclado PS/2, encerra a instância, abre outra com a mesma imagem IDE e compara a tela reaberta e o texto serial. Sem disco, o teste cobre cancelar e salvar pelo mouse em RAM. A edição segue limitada a uma linha ASCII de até 40 caracteres e o alvo continua sendo QEMU/BIOS, sem avanço na trilha Linux, no Ghost ou no RONALDO.

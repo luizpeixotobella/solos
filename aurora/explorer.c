@@ -1,11 +1,24 @@
 #include "explorer.h"
+#include "vault.h"
 
 typedef unsigned int u32;
 static volatile unsigned char *frame;
 static u32 pitch;
 static unsigned char rpos, gpos, bpos;
-enum page { HOME, FILES, DOCS, PREVIEW, APPS, PROPOSAL, RECEIPT, JOURNAL };
+enum page { HOME, FILES, DOCS, PREVIEW, DOCUMENT, EDIT, APPS, PROPOSAL, RECEIPT, JOURNAL };
 static enum page page;
+static char draft[DOCUMENT_MAX + 1];
+static unsigned int length;
+
+const char *explorer_draft(void) { return draft; }
+
+static enum ui_action edit_document(const char *document)
+{
+    for (length = 0; document[length]; ++length) draft[length] = document[length];
+    draft[length] = 0;
+    page = EDIT;
+    return UI_REDRAW;
+}
 
 static u32 little32(const unsigned char *p)
 {
@@ -58,21 +71,45 @@ static const unsigned char font[36][7] = {
     {14,17,17,15,1,1,14}
 };
 
+/* Printable ASCII for the editor, preserving case and punctuation. */
+static const unsigned char lower[26][7] = {
+    {0,0,14,1,15,17,15},{16,16,22,25,17,17,30},{0,0,14,17,16,17,14},
+    {1,1,13,19,17,17,15},{0,0,14,17,31,16,14},{6,8,8,30,8,8,8},
+    {0,0,15,17,15,1,14},{16,16,22,25,17,17,17},{4,0,12,4,4,4,14},
+    {2,0,6,2,2,18,12},{16,16,18,20,24,20,18},{12,4,4,4,4,4,14},
+    {0,0,26,21,21,21,21},{0,0,22,25,17,17,17},{0,0,14,17,17,17,14},
+    {0,0,30,17,30,16,16},{0,0,15,17,15,1,1},{0,0,22,25,16,16,16},
+    {0,0,15,16,14,1,30},{8,8,30,8,8,9,6},{0,0,17,17,17,19,13},
+    {0,0,17,17,17,10,4},{0,0,17,17,21,21,10},{0,0,17,10,4,10,17},
+    {0,0,17,17,15,1,14},{0,0,31,2,4,8,31}
+};
+static const unsigned char punctuation[95][7] = {
+    ['!'-32]={4,4,4,4,4,0,4}, ['"'-32]={10,10,10}, ['#'-32]={10,10,31,10,31,10,10},
+    ['$'-32]={4,15,20,14,5,30,4}, ['%'-32]={25,25,2,4,8,19,19}, ['&'-32]={12,18,20,8,21,18,13},
+    ['\''-32]={4,4,8}, ['('-32]={2,4,8,8,8,4,2}, [')'-32]={8,4,2,2,2,4,8},
+    ['*'-32]={0,21,14,31,14,21}, ['+'-32]={0,4,4,31,4,4}, [','-32]={0,0,0,0,0,4,8},
+    ['-'-32]={0,0,0,14}, ['.'-32]={0,0,0,0,0,0,4}, ['/'-32]={1,1,2,4,8,16,16},
+    [':'-32]={0,0,4,0,0,4}, [';'-32]={0,0,4,0,0,4,8}, ['<'-32]={1,2,4,8,4,2,1},
+    ['='-32]={0,0,31,0,31}, ['>'-32]={16,8,4,2,4,8,16}, ['?'-32]={14,17,1,2,4,0,4},
+    ['@'-32]={14,17,23,21,23,16,14}, ['['-32]={14,8,8,8,8,8,14}, ['\\'-32]={16,16,8,4,2,1,1},
+    [']'-32]={14,2,2,2,2,2,14}, ['^'-32]={4,10,17}, ['_'-32]={0,0,0,0,0,0,31},
+    ['`'-32]={8,4}, ['{'-32]={3,4,4,8,4,4,3}, ['|'-32]={4,4,4,4,4,4,4},
+    ['}'-32]={24,4,4,2,4,4,24}, ['~'-32]={0,0,9,22}
+};
+
 static void label(unsigned int x, unsigned int y, int size, u32 color, const char *s)
 {
     for (; *s; ++s, x += 6u * (unsigned int)size) {
         char ch = *s;
-        const unsigned char *glyph = 0;
-        if (ch >= 'a' && ch <= 'z') ch -= 'a' - 'A';
-        if (ch >= 'A' && ch <= 'Z') glyph = font[(int)(ch - 'A')];
-        if (ch >= '0' && ch <= '9') glyph = font[26 + (int)(ch - '0')];
-        if (glyph) {
-            for (int j = 0; j < 7; ++j)
-                for (int i = 0; i < 5; ++i)
-                    if (glyph[j] & (16 >> i)) rect(x + i * size, y + j * size, size, size, color);
-        } else if (ch == '.') rect(x + 2 * size, y + 6 * size, size, size, color);
-        else if (ch == '-') rect(x + size, y + 3 * size, 3 * size, size, color);
-        else if (ch == '/') for (int i = 0; i < 5; ++i) rect(x + i * size, y + (5 - i) * size, size, size, color);
+        const unsigned char *glyph;
+        if (ch >= 'A' && ch <= 'Z') glyph = font[ch - 'A'];
+        else if (ch >= 'a' && ch <= 'z') glyph = lower[ch - 'a'];
+        else if (ch >= '0' && ch <= '9') glyph = font[26 + ch - '0'];
+        else if (ch >= 32 && ch <= 126) glyph = punctuation[ch - 32];
+        else continue;
+        for (int j = 0; j < 7; ++j)
+            for (int i = 0; i < 5; ++i)
+                if (glyph[j] & (16 >> i)) rect(x + i * size, y + j * size, size, size, color);
     }
 }
 
@@ -123,14 +160,14 @@ static void card(u32 y, const char *headline, const char *subtitle)
     label(244, y + 52, 2, MUTED, subtitle);
 }
 
-void explorer_draw(const struct session *s)
+void explorer_draw(const struct session *s, const char *document, int on_disk)
 {
     rect(0, 0, 800, 600, 0x101928);
     rect(0, 0, 190, 600, 0x152336);
     rect(0, 0, 800, 5, MINT);
     label(24, 41, 4, FG, "SOLOS");
-    label(24, 81, 2, MINT, "AURORA 0.4");
-    int tab = page == HOME ? 0 : page <= PREVIEW ? 1 : page == JOURNAL ? 3 : 2;
+    label(24, 81, 2, MINT, "AURORA 0.5");
+    int tab = page == HOME ? 0 : page <= EDIT ? 1 : page == JOURNAL ? 3 : 2;
     for (int i = 0; i < 4; ++i) {
         u32 y = 148 + i * 55;
         if (tab == i) rect(16, y - 12, 158, 42, 0x2a4663);
@@ -144,6 +181,7 @@ void explorer_draw(const struct session *s)
     if (page == FILES) heading = "Arquivos";
     else if (page == DOCS) heading = "Documentos";
     else if (page == PREVIEW) heading = "Boas-vindas.txt";
+    else if (page == DOCUMENT || page == EDIT) heading = "Meu documento";
     else if (page == JOURNAL) heading = "Diario de recibos";
     else if (page >= APPS) heading = "Bancada";
     label(222, 106, 4, FG, heading);
@@ -151,11 +189,28 @@ void explorer_draw(const struct session *s)
     case HOME: card(172, "Seu SolOS", "Um Explorer que roda no kernel Aurora.");
                card(275, "Experimente", "2 para arquivos. 3 para a Bancada."); break;
     case FILES: card(172, "Documentos /", "Enter para abrir a pasta de exemplo."); break;
-    case DOCS: card(172, "Boas-vindas.txt", "Enter para ler. Somente leitura."); break;
+    case DOCS: card(172, "Boas-vindas.txt", "Enter para ler. Somente leitura.");
+               card(275, "Meu documento", "Clique ou D para abrir seu documento."); break;
     case PREVIEW:
         rect(222, 172, 548, 236, 0x1d3048);
         for (unsigned int i = 0; i < sizeof(demo) / sizeof(*demo); ++i)
             label(244, 202 + i * 35, 2, FG, demo[i]);
+        break;
+    case DOCUMENT:
+    case EDIT:
+        rect(222, 172, 548, 82, 0x1d3048);
+        label(244, 192, 2, FG, page == EDIT ? draft : *document ? document : "(vazio)");
+        if (page == EDIT) {
+            rect(244 + 12 * length, 211, 10, 2, MINT);
+            label(244, 228, 2, MUTED, length == DOCUMENT_MAX ? "Limite de 40 caracteres" : "Rascunho - ate 40 caracteres ASCII");
+            rect(222, 275, 263, 70, 0x21604f);
+            rect(507, 275, 263, 70, 0x713b4c);
+            label(243, 299, 2, FG, "Enter Salvar");
+            label(528, 299, 2, FG, "Esc Cancelar");
+        } else {
+            label(244, 228, 2, MINT, on_disk ? "Em DISCO" : "Em RAM - nao persistido");
+            card(275, "Editar", "Clique ou Enter para editar.");
+        }
         break;
     case APPS: card(172, "Abrir Bancada", "Clique ou Enter para propor."); break;
     case PROPOSAL: card(172, "Abrir Bancada", "Capacidade app.open.safe");
@@ -186,7 +241,8 @@ void explorer_draw(const struct session *s)
         label(222, 501, 2, MUTED, "ULTIMOS 4 RESULTADOS");
         break;
     }
-    label(222, 550, 2, MUTED, "1 A 4 NAVEGAR   ENTER ABRIR   ESC VOLTAR");
+    label(222, 550, 2, MUTED, page == EDIT ? "Backspace apaga o ultimo caractere" :
+        "1 A 4 NAVEGAR   ENTER ABRIR   ESC VOLTAR");
     if (cursor_on) paint_pointer(0);
 }
 
@@ -194,26 +250,38 @@ const char *explorer_marker(void)
 {
     static const char *const markers[] = {
         "UI:HOME\n", "UI:FILES\n", "UI:DOCS\n", "UI:PREVIEW Boas-vindas.txt\n",
-        "UI:APPS\n", "UI:PROPOSAL\n", "UI:RECEIPT\n", "UI:JOURNAL\n"
+        "UI:DOCUMENT\n", "UI:EDIT\n", "UI:APPS\n", "UI:PROPOSAL\n", "UI:RECEIPT\n", "UI:JOURNAL\n"
     };
     return markers[page];
 }
 
-enum ui_action explorer_key(int key)
+enum ui_action explorer_key(int key, const char *document)
 {
+    if (page == EDIT) {
+        if (key == 27) { page = DOCUMENT; return UI_REDRAW; }
+        if (key == '\n') { page = DOCUMENT; return UI_SAVE_DOCUMENT; }
+        if (key == '\b' && length) draft[--length] = 0;
+        else if (key >= 32 && key <= 126 && length < DOCUMENT_MAX) {
+            draft[length++] = (char)key;
+            draft[length] = 0;
+        } else return UI_NONE;
+        return UI_REDRAW;
+    }
     if (page == PROPOSAL) {
-        if (key == 'a') { page = RECEIPT; return UI_APPROVE; }
-        if (key == 'n' || key == 27) { page = RECEIPT; return UI_DENY; }
+        if (key == 'a' || key == 'A') { page = RECEIPT; return UI_APPROVE; }
+        if (key == 'n' || key == 'N' || key == 27) { page = RECEIPT; return UI_DENY; }
         return UI_NONE;
     }
     if (key == '1') page = HOME;
     else if (key == '2') page = FILES;
     else if (key == '3') page = APPS;
     else if (key == '4') page = JOURNAL;
-    else if (key == 27) page = page == PREVIEW ? DOCS : page == DOCS ? FILES : page == RECEIPT ? APPS : HOME;
+    else if (page == DOCS && (key == 'd' || key == 'D')) page = DOCUMENT;
+    else if (key == 27) page = (page == PREVIEW || page == DOCUMENT) ? DOCS : page == DOCS ? FILES : page == RECEIPT ? APPS : HOME;
     else if (key == '\n') {
         if (page == FILES) page = DOCS;
         else if (page == DOCS) page = PREVIEW;
+        else if (page == DOCUMENT) return edit_document(document);
         else if (page == APPS) { page = PROPOSAL; return UI_PROPOSE; }
         else if (page == RECEIPT) page = APPS;
         else return UI_NONE;
@@ -226,16 +294,25 @@ static int hits(int x, int y, int left, int top, int w, int h)
     return x >= left && x < left + w && y >= top && y < top + h;
 }
 
-enum ui_action explorer_click(int x, int y)
+enum ui_action explorer_click(int x, int y, const char *document)
 {
+    if (page == EDIT) {
+        if (hits(x, y, 222, 275, 263, 70)) return explorer_key('\n', document);
+        if (hits(x, y, 507, 275, 263, 70)) return explorer_key(27, document);
+        return UI_NONE;
+    }
     if (page == PROPOSAL) {
-        if (hits(x, y, 222, 275, 263, 70)) return explorer_key('a');
-        if (hits(x, y, 507, 275, 263, 70)) return explorer_key('n');
+        if (hits(x, y, 222, 275, 263, 70)) return explorer_key('a', document);
+        if (hits(x, y, 507, 275, 263, 70)) return explorer_key('n', document);
         return UI_NONE;
     }
     for (int i = 0; i < 4; ++i)
-        if (hits(x, y, 16, 136 + i * 55, 158, 42)) return explorer_key('1' + i);
-    if (page == RECEIPT && hits(x, y, 222, 275, 548, 85)) return explorer_key('4');
-    if (hits(x, y, 222, 172, 548, 85)) return explorer_key('\n');
+        if (hits(x, y, 16, 136 + i * 55, 158, 42)) return explorer_key('1' + i, document);
+    if (page == RECEIPT && hits(x, y, 222, 275, 548, 85)) return explorer_key('4', document);
+    if (hits(x, y, 222, 275, 548, 85)) {
+        if (page == DOCS) return explorer_key('d', document);
+        if (page == DOCUMENT) return edit_document(document);
+    }
+    if (hits(x, y, 222, 172, 548, 85)) return explorer_key('\n', document);
     return UI_NONE;
 }

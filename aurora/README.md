@@ -1,4 +1,4 @@
-# SolOS Aurora 0.4 — laboratório
+# SolOS Aurora 0.5 — laboratório
 
 Kernel próprio experimental para VM x86 com BIOS legado. Sem instalador, rede ou Ghost. Veja a [decisão da nova fase](../docs/solos-aurora.md).
 
@@ -10,7 +10,7 @@ Compile a ISO abaixo. Para usar só RAM, inicialize sem disco, removendo a opç�
 cd aurora
 python3 scratch.py aurora-lab.img
 qemu-system-x86_64 -machine pc,accel=tcg -m 64 -nodefaults \
-  -vga std -nic none -boot d -cdrom build/solos-aurora-0.4.iso \
+  -vga std -nic none -boot d -cdrom build/solos-aurora-0.5.iso \
   -drive file=aurora-lab.img,format=raw,if=ide,index=3,cache=writeback \
   -display none -monitor none -serial stdio
 ```
@@ -21,7 +21,9 @@ No serial, use `salvar Meu primeiro documento`, `propor` → `negar`, depois `pr
 
 O armazenamento atende a **uma linha de até 40 caracteres ASCII** e aos últimos quatro recibos; não é um sistema de arquivos. O kernel só grava nas duas posições de snapshot do disco marcado, alternando entre elas e pedindo flush antes de confirmar. CRC32 detecta corrupção acidental, mas não autentica nada. Se o snapshot mais novo estiver corrompido, pode-se perder a última versão e voltar à anterior. Propostas pendentes não são restauradas; IDs de propostas que não geraram recibo podem ser reutilizados.
 
-Para ver o Explorer, troque `-display none` por um display gráfico disponível no host. Use 1 (Início), 2 (Arquivos), 3 (Apps), 4 (Diário), Enter, Esc e A/N para decidir. O mouse PS/2 também funciona. A prévia `Boas-vindas.txt` continua embutida; ler e editar o documento persistido é, por enquanto, pelo serial.
+Para usar o Explorer, troque `-display none` por um display gráfico disponível no host. Vá a **Arquivos → Documentos → Meu documento → Editar**. Pelo teclado: `2`, `Enter`, `D`, `Enter`. Digite em layout US (Shift funciona; sem acentos), use Backspace para apagar do fim, Enter para salvar ou Esc para descartar o rascunho. Também dá para clicar nos botões. Apagar toda a linha e salvar deixa o documento vazio. O painel sinaliza **Em DISCO** após um salvamento confirmado, ou **Em RAM** quando o texto não foi persistido.
+
+Desligue a VM, reinicie com a mesma imagem e abra **Meu documento** de novo. Serial e Explorer usam o mesmo documento: o último salvamento vence, e um `salvar` pelo serial não modifica o rascunho em edição. A prévia `Boas-vindas.txt` continua embutida e somente leitura. Use `3` para Apps, `4` para o Diário e `A`/`N` para decidir na Bancada.
 
 ## Compilar e verificar no host
 
@@ -29,8 +31,9 @@ Em Linux x86_64: Make, GCC capaz de emitir objetos `-m32` (sem libc de 32 bits),
 
 ```sh
 make -C aurora test         # máquina de estados em host
-make -C aurora iso          # aurora/build/solos-aurora-0.4.iso
+make -C aurora iso          # aurora/build/solos-aurora-0.5.iso
 make -C aurora smoke        # sem disco: boot BIOS, Explorer, serial e mouse PS/2
-make -C aurora smoke-vault  # boot frio, recuperação via CRC e disco estranho intacto
+make -C aurora smoke-vault   # boot frio, recuperação via CRC e disco estranho intacto
+make -C aurora smoke-editor  # edita via PS/2 e compara a tela após desligar e religar
 make -C aurora run          # sessão interativa serial sem disco
 ```
