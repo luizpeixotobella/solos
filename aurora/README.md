@@ -44,3 +44,8 @@ make -C aurora smoke-editor  # edita via PS/2 e compara a tela após desligar e 
 make -C aurora smoke-user    # exceção após publicar, saída sem estado, módulo ausente
 make -C aurora run          # sessão interativa serial sem disco
 ```
+
+## Bancada em Sol (experimental)
+
+A ISO alternativa `make iso-sol` usa o primeiro módulo compilado em Sol.
+Veja o [contrato da Bancada e os testes](sol/README.md). O build padrão segue em Assembly.

@@ -4,6 +4,7 @@ OBJCOPY ?= objcopy
 HOSTCC ?= cc
 QEMU ?= qemu-system-x86_64
 XORRISO ?= xorriso
+LLC ?= llc
 BUILD ?= build
 CFLAGS_KERNEL := -m32 -std=c11 -O2 -Wall -Wextra -Werror -ffreestanding \
 	-fno-pie -fno-pic -fno-stack-protector -fno-asynchronous-unwind-tables \
@@ -66,3 +67,36 @@ smoke-user: $(BUILD)/aurora.elf $(BUILD)/test-fault.bin $(BUILD)/test-no-state.b
 run: iso
 	"$(QEMU)" -machine pc,accel=tcg -m 64 -nodefaults -vga std -nic none \
 	  -boot d -cdrom "$(BUILD)/solos-aurora-0.6.iso" -display none -monitor none -serial stdio
+
+# Opt-in first Sol module; the 0.6 Assembly build stays the default.
+.PHONY: test-sol iso-sol smoke-sol
+test-sol:
+	python3 sol/test_solc.py
+
+$(BUILD)/workbench-sol.ll: sol/workbench.sol sol/solc.py | $(BUILD)
+	python3 sol/solc.py "$<" -o "$@"
+
+$(BUILD)/workbench-sol.o: $(BUILD)/workbench-sol.ll
+	"$(LLC)" -filetype=obj -relocation-model=static "$<" -o "$@"
+
+$(BUILD)/sol-entry.o: sol/entry.S user-abi.h | $(BUILD)
+	$(CC) -m32 -c "$<" -o "$@"
+
+$(BUILD)/workbench-sol.elf: $(BUILD)/sol-entry.o $(BUILD)/workbench-sol.o sol/module.ld
+	$(LD) -m elf_i386 --build-id=none -T sol/module.ld $(filter %.o,$^) -o "$@"
+
+$(BUILD)/workbench-sol.bin: $(BUILD)/workbench-sol.elf
+	$(OBJCOPY) --only-section=.text -O binary "$<" "$@"
+
+iso-sol: $(BUILD)/solos-aurora-0.6-sol.iso
+
+$(BUILD)/solos-aurora-0.6-sol.iso: $(BUILD)/aurora.elf $(BUILD)/workbench-sol.bin grub.cfg
+	mkdir -p "$(BUILD)/iso-sol/boot/grub"
+	cp "$(BUILD)/aurora.elf" "$(BUILD)/iso-sol/boot/aurora.elf"
+	cp "$(BUILD)/workbench-sol.bin" "$(BUILD)/iso-sol/boot/workbench.bin"
+	cp grub.cfg "$(BUILD)/iso-sol/boot/grub/"
+	grub-mkrescue --directory=/usr/lib/grub/i386-pc --xorriso="$(XORRISO)" -o "$@.tmp" "$(BUILD)/iso-sol"
+	mv "$@.tmp" "$@"
+
+smoke-sol: iso-sol
+	python3 smoke.py "$(QEMU)" "$(BUILD)/solos-aurora-0.6-sol.iso"
