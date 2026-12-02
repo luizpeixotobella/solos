@@ -10,7 +10,7 @@ CFLAGS_KERNEL := -m32 -std=c11 -O2 -Wall -Wextra -Werror -ffreestanding \
 	-fno-pie -fno-pic -fno-stack-protector -fno-asynchronous-unwind-tables \
 	-mno-sse -mno-mmx -msoft-float
 
-.PHONY: all iso test smoke smoke-vault smoke-editor smoke-user run
+.PHONY: all iso test smoke smoke-vault smoke-editor smoke-conflict smoke-user run
 all: $(BUILD)/aurora.elf $(BUILD)/workbench.bin
 iso: $(BUILD)/solos-aurora-0.6.iso
 
@@ -51,6 +51,9 @@ smoke-vault: iso
 
 smoke-editor: iso
 	python3 smoke-editor.py "$(QEMU)" "$(BUILD)/solos-aurora-0.6.iso"
+
+smoke-conflict: iso
+	python3 smoke-conflict.py "$(QEMU)" "$(BUILD)/solos-aurora-0.6.iso"
 
 $(BUILD)/test-fault.o: workbench.S user-abi.h | $(BUILD)
 	$(CC) -m32 -DTEST_FAULT -c "$<" -o "$@"

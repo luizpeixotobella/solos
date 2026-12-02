@@ -23,7 +23,7 @@ O armazenamento atende a **uma linha de até 40 caracteres ASCII** e aos último
 
 Para usar o Explorer, troque `-display none` por um display gráfico disponível no host. Vá a **Arquivos → Documentos → Meu documento → Editar**. Pelo teclado: `2`, `Enter`, `D`, `Enter`. Digite em layout US (Shift funciona; sem acentos), use Backspace para apagar do fim, Enter para salvar ou Esc para descartar o rascunho. Também dá para clicar nos botões. Apagar toda a linha e salvar deixa o documento vazio. O painel sinaliza **Em DISCO** após um salvamento confirmado, ou **Em RAM** quando o texto não foi persistido.
 
-Desligue a VM, reinicie com a mesma imagem e abra **Meu documento** de novo. Serial e Explorer usam o mesmo documento: o último salvamento vence, e um `salvar` pelo serial não modifica o rascunho em edição. A prévia `Boas-vindas.txt` continua embutida e somente leitura. Use `3` para Apps, `4` para o Diário e `A`/`N` para decidir na Bancada.
+Desligue a VM, reinicie com a mesma imagem e abra **Meu documento** de novo. Serial e Explorer usam o mesmo documento. Se `salvar` no serial mudar o documento durante a edição no Explorer, Enter ou clique em Salvar **bloqueiam o rascunho antigo** e exibem conflito, sem sobrescrever a versão recente. Enter em conflito reabre a versão atual; Esc descarta o rascunho. A detecção por revisão vale nesta sessão; não há fusão automática de versões. A prévia `Boas-vindas.txt` continua embutida e somente leitura. Use `3` para Apps, `4` para o Diário e `A`/`N` para decidir na Bancada.
 
 ## Bancada em modo usuário
 
@@ -41,6 +41,7 @@ make -C aurora iso          # aurora/build/solos-aurora-0.6.iso
 make -C aurora smoke        # sem disco: boot BIOS, Explorer, serial e mouse PS/2
 make -C aurora smoke-vault   # boot frio, recuperação via CRC e disco estranho intacto
 make -C aurora smoke-editor  # edita via PS/2 e compara a tela após desligar e religar
+make -C aurora smoke-conflict  # rejeita rascunho antigo por teclado/mouse e confirma disco após reboot
 make -C aurora smoke-user    # exceção após publicar, saída sem estado, módulo ausente
 make -C aurora run          # sessão interativa serial sem disco
 ```
