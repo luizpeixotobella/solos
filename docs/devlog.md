@@ -218,3 +218,9 @@
 - Documented the readiness model in `docs/ghost-operational-readiness-2026.md`.
 - Readiness pillars now track grounded research/RAG, long-term memory, tool/MCP boundary, approval lane, observability/evals, and language mediation.
 - Public CMS docs and blog/social materials were prepared in the LBArtes CMS to keep the external narrative aligned with the SolOS repo.
+
+# 2026-12-02 — Aurora A1: protect stale drafts (isolated lab branch)
+
+Base `0213ef6`; branch `lab/aurora-conflict-20261201` does not touch the separate uncommitted Sol editor preview. Opening an Explorer draft records a session-local document revision; each serial or Explorer save increments it. A stale save (Enter or mouse) now opens a conflict page without writing; explicit reopen loads the latest document, Esc discards the draft. No merge, Sol adoption, timeout, hardware or physical disk support is claimed.
+
+Host `make -C aurora all test` and BIOS/QEMU `smoke-conflict.py`, `smoke-editor.py`, `smoke-vault.py` passed using the cached QEMU/xorriso executables; scratch IDE image only, guest without network. The conflict smoke saved via serial during Explorer edit, rejected both keyboard and mouse attempts, reopened the current version, then verified the fresh edit after cold boot. ISO SHA256: `cf88f8f865cbe82b20cf176f814d90164db393c77c5a5a38f9f11dc3ba9171e0`; build and VM logs in `output/solos-aurora-conflict-20261202/` of the coordinator workspace. Not a clean-toolchain CI result. Next: carefully integrate the separate local Sol preview with this revision gate; adoption must not persist until explicit save, then test invalid/old Sol results in QEMU before merging to main.
