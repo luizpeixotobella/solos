@@ -125,6 +125,7 @@ static void save_document(const char *source)
     unsigned int i = 0;
     while (source[i]) { document[i] = source[i]; ++i; }
     document[i] = 0;
+    explorer_document_changed();
     document_on_disk = vault_save(&vault, &session, document);
     text(document_on_disk ? "documento salvo em DISCO\n" : "documento apenas em RAM\n");
     if (graphics) explorer_draw(&session, document, document_on_disk);

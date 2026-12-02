@@ -5,10 +5,13 @@ typedef unsigned int u32;
 static volatile unsigned char *frame;
 static u32 pitch;
 static unsigned char rpos, gpos, bpos;
-enum page { HOME, FILES, DOCS, PREVIEW, DOCUMENT, EDIT, APPS, PROPOSAL, RECEIPT, JOURNAL };
+enum page { HOME, FILES, DOCS, PREVIEW, DOCUMENT, EDIT, CONFLICT, APPS, PROPOSAL, RECEIPT, JOURNAL };
 static enum page page;
 static char draft[DOCUMENT_MAX + 1];
 static unsigned int length;
+static unsigned int revision, draft_revision;
+
+void explorer_document_changed(void) { ++revision; }
 
 const char *explorer_draft(void) { return draft; }
 
@@ -16,6 +19,7 @@ static enum ui_action edit_document(const char *document)
 {
     for (length = 0; document[length]; ++length) draft[length] = document[length];
     draft[length] = 0;
+    draft_revision = revision;
     page = EDIT;
     return UI_REDRAW;
 }
@@ -212,6 +216,10 @@ void explorer_draw(const struct session *s, const char *document, int on_disk)
             card(275, "Editar", "Clique ou Enter para editar.");
         }
         break;
+    case CONFLICT:
+        card(172, "Conflito de versoes", "Outro salvamento alterou o documento.");
+        card(275, "Reabrir atual", "Enter reabre; Esc descarta o rascunho.");
+        break;
     case APPS: card(172, "Abrir Bancada", "Clique ou Enter para propor."); break;
     case PROPOSAL: card(172, "Abrir Bancada", "Capacidade app.open.safe");
                    rect(222, 275, 263, 70, 0x21604f);
@@ -250,7 +258,7 @@ const char *explorer_marker(void)
 {
     static const char *const markers[] = {
         "UI:HOME\n", "UI:FILES\n", "UI:DOCS\n", "UI:PREVIEW Boas-vindas.txt\n",
-        "UI:DOCUMENT\n", "UI:EDIT\n", "UI:APPS\n", "UI:PROPOSAL\n", "UI:RECEIPT\n", "UI:JOURNAL\n"
+        "UI:DOCUMENT\n", "UI:EDIT\n", "UI:CONFLICT\n", "UI:APPS\n", "UI:PROPOSAL\n", "UI:RECEIPT\n", "UI:JOURNAL\n"
     };
     return markers[page];
 }
@@ -259,13 +267,18 @@ enum ui_action explorer_key(int key, const char *document)
 {
     if (page == EDIT) {
         if (key == 27) { page = DOCUMENT; return UI_REDRAW; }
-        if (key == '\n') { page = DOCUMENT; return UI_SAVE_DOCUMENT; }
+        if (key == '\n') { if (draft_revision != revision) { page = CONFLICT; return UI_REDRAW; } page = DOCUMENT; return UI_SAVE_DOCUMENT; }
         if (key == '\b' && length) draft[--length] = 0;
         else if (key >= 32 && key <= 126 && length < DOCUMENT_MAX) {
             draft[length++] = (char)key;
             draft[length] = 0;
         } else return UI_NONE;
         return UI_REDRAW;
+    }
+    if (page == CONFLICT) {
+        if (key == 27) { page = DOCUMENT; return UI_REDRAW; }
+        if (key == '\n') return edit_document(document);
+        return UI_NONE;
     }
     if (page == PROPOSAL) {
         if (key == 'a' || key == 'A') { page = RECEIPT; return UI_APPROVE; }
@@ -301,6 +314,7 @@ enum ui_action explorer_click(int x, int y, const char *document)
         if (hits(x, y, 507, 275, 263, 70)) return explorer_key(27, document);
         return UI_NONE;
     }
+    if (page == CONFLICT && hits(x, y, 222, 275, 548, 85)) return explorer_key('\n', document);
     if (page == PROPOSAL) {
         if (hits(x, y, 222, 275, 263, 70)) return explorer_key('a', document);
         if (hits(x, y, 507, 275, 263, 70)) return explorer_key('n', document);
